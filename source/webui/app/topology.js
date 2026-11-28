@@ -109,12 +109,14 @@ const membersText = (ms) => "Serving nodes: " + (ms.length || "none yet");   // 
     const mid = r === undefined ? [] : Array(Math.max(0, 8 - L.length - R.length)).fill("0");
     return [...L, ...mid, ...R].map((x) => String(parseInt(x || "0", 16))).join(":");
   };
-  // The senders drawn on a gateway: the ones heard from lately (on any node) whose messages came in on one of its addresses, one entry for each,
-  // however many nodes hear it.  The daemon's node status lists every sender with the addresses it sends to (/api/logs/senders).
+  // The senders drawn on a gateway: the ones heard from lately (on any node) by that gateway, one entry for each, however many nodes hear it.
+  // Each node says which of its gateways heard a sender (gateways in /api/logs/senders): an anycast address several gateways carry belongs to
+  // the one the messages came in on, so the sender is not drawn on all of them.  A node too old to say is matched by the addresses it sent to.
   function exportersOf(g) {
-    const mine = new Set([g.vip4, g.vip6, ...(g.extra_vips || [])].filter(Boolean).map(addrKey));
+    const mine = new Set([g.vip4, g.vip6, ...(g.more_vip4 || []), ...(g.more_vip6 || []), ...(g.extra_vips || [])].filter(Boolean).map(addrKey));
     const now = Date.now() / 1000, by = new Map();
     for (const e of cv.exp || []) {
+      if (Array.isArray(e.gateways) && !e.gateways.includes(g.group_id)) continue;
       const to = (e.to || []).filter((a) => mine.has(addrKey(a)));
       if (!to.length || now - e.last_seen > EXP_SEEN) continue;
       let x = by.get(e.addr);

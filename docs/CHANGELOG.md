@@ -1,5 +1,37 @@
 # Changelog
 
+## [v54] - 2026-11-28 — Topology draws a sender only under the gateway that heard it
+
+### Fixed
+- **A sender was drawn under every gateway that carries the anycast address it sends to.** Every site of an anycast service lists the same anycast address on its own gateway (`DaemonConfig.Validate` allows this on purpose). The Topology page picked a gateway's senders by the address they sent to and nothing else, so a sender pointed at the shared anycast address showed under every one of those gateways, whichever site or link it actually reached. Reproduced live before the fix: two gateways (154 on one link, 155 on another), both with anycast `192.0.2.53`, and a sender on 154's link that showed under both.
+- Now **each node says which of its gateways heard each sender**, and the page draws the sender under those only. A gateway's own shared addresses (`vip4`, `vip6`, `more_vip4`, `more_vip6`) belong to that gateway alone. For an anycast address listed by several gateways the node narrows the choice in this order (`internal/logs/ld_gateways.go`), and skips any step that would leave nothing:
+  1. the gateways this node runs (not removed from the node, not paused, the node not paused);
+  2. the gateway whose interface the messages came in on (its own virtual-MAC interface `logdir<group>.<slot>` counts as its interface);
+  3. the gateway whose shared subnet holds the sender.
+  If two gateways are still left (same interface, a routed sender), the sender is drawn under both, because this node cannot tell them apart.
+
+### Changed
+- The collector records the interface each message came in on, next to the address it was sent to. For UDP and SNMP traps the interface comes from `IP_PKTINFO` / `IPV6_PKTINFO`, as the address already did. For TCP and TLS it comes from `IP_PKTOPTIONS` / `IPV6_2292PKTOPTIONS` on the accepted socket. The socket has to be asked for packet info itself: what the listener asks for is not inherited, which was checked. Where neither is known, the interface whose subnet holds the sender stands in. On linux/386 `getsockopt` goes through `socketcall` (`ld_sockopt_386.go`).
+- `GET /api/logs/senders`, the cluster answer behind it and `logs_senders` carry **`gateways`** for each sender: the group numbers that node heard it on in the last 15 minutes. It is never null. `to` is unchanged.
+- The Topology page uses `gateways` when a node sends it. Answers from a node on an older version have no `gateways`, so the page matches those by address as before. The address match now also counts `more_vip4` and `more_vip6`.
+- Help ▸ Topology says how a sender sent to a shared anycast address is placed.
+
+### Verified
+- New tests: `TestLdGatewaysAnycastSharedBySites` (shared address, more_vip4, anycast arriving on each gateway's interface and on a virtual-MAC interface, TCP placed by subnet, a gateway removed from the node or paused, an unknown interface placed by subnet, the case with nothing to decide by, an anycast address only one gateway has, an address no gateway has), `TestLdSendersCarryGateways` (deduplicated `to`, `gateways` is `[]` and not null) and `TestLdArrivalInterface` (on loopback: the UDP and TCP arrival interface is `lo`'s index).
+- Live run, one daemon with PAM sign-in. Two gateways on separate veth links, both with anycast `192.0.2.53` (put on `lo` by hand because there was no BGP), and senders in a network namespace. Results from `/api/logs/senders` and from the Topology page in headless Chromium, clicking each gateway:
+  - UDP from 154's subnet → `[154]`;
+  - routed UDP (172.16.5.5) over 154's link → `[154]`;
+  - TCP from an address in 155's subnet sent over 154's link → `[154]` (the real arrival interface);
+  - routed TCP (172.16.6.6) over 155's link → `[155]`.
+  Each was drawn under that gateway only. Before the TCP interface was read on the accepted socket, the routed TCP sender showed under both gateways; that is how the "not inherited" behaviour was found. Earlier runs with distinct addresses, in real-MAC and virtual-MAC mode, were already right and stayed right.
+- gofmt, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0 go vet ./...` and `CGO_ENABLED=0 go test ./...`, `GOARCH=386 go vet ./internal/logs`, builds for linux amd64, arm64, arm, 386 and riscv64, and `node --check` on every script.
+
+### Not verified
+- IPv6: the sandbox has none, so the `IPV6_PKTINFO` interface index and `IPV6_2292PKTOPTIONS` on an accepted TCP socket were not run.
+- The linux/386 `socketcall` path compiles and passes vet but was not run.
+- Two clustered nodes at different sites sharing an anycast address were not run. Each node works out its own `gateways`, and the cluster answer carries the field the same way it carries `to`. The two-daemon search check from CLAUDE.md was not repeated either, because search, tail and the store did not change.
+- A real anycast address held through BGP/OSPF: the address was put on `lo` by hand.
+
 ## [v53] - 2026-11-28 — version number only
 
 ### Changed

@@ -56,8 +56,15 @@ type LdSender struct {
 	First, Last time.Time
 	Msgs, Bytes uint64
 	Via         string
-	Host        string                   // the host name its latest message gave
-	To          map[netip.Addr]time.Time // the local addresses its messages were sent to
+	Host        string               // the host name its latest message gave
+	To          map[LdDest]time.Time // the local addresses its messages were sent to, and the interface each came in on
+}
+
+// LdDest is a local address a sender's messages were sent to, with the index of the interface they came in on (0 when the
+// kernel did not say, as for TCP).  The interface tells which gateway heard it when several gateways carry the address.
+type LdDest struct {
+	Addr netip.Addr
+	If   int
 }
 
 // LdSenderInfo is one sender in the status.
@@ -73,7 +80,11 @@ type LdSenderInfo struct {
 	Msgs  uint64   `json:"messages"`
 	Bytes uint64   `json:"bytes"`
 	Node  string   `json:"node,omitempty"`
-	To    []string `json:"to,omitempty"` // the addresses of this node it sent to in the last 15 minutes (the Topology page draws it on that gateway)
+	To    []string `json:"to,omitempty"` // the addresses of this node it sent to in the last 15 minutes
+	// Gateways are the gateways (group numbers) this node heard it on in the last 15 minutes: the Topology page draws it under
+	// those only.  An anycast address carried by several gateways belongs to the one whose interface the messages came in on
+	// (ldGatewaysOf).  Never null, so a node that sends it is told from an older one that does not.
+	Gateways []int `json:"gateways"`
 }
 
 type LdService struct {
@@ -357,15 +368,17 @@ func (s *LdService) readUDP(pc net.PacketConn, proto string) {
 			return // closed
 		}
 		if proto == "trap" {
-			s.handleTrap(u, ap, pktinfoDst(oob[:oobn]), buf[:n], time.Now())
+			dst, ifx := pktinfoDst(oob[:oobn])
+			s.handleTrap(u, ap, dst, ifx, buf[:n], time.Now())
 			continue
 		}
-		s.Handle(ap.Addr().Unmap(), pktinfoDst(oob[:oobn]), "udp", buf[:n], time.Now())
+		dst, ifx := pktinfoDst(oob[:oobn])
+		s.handle(ap.Addr().Unmap(), dst, ifx, "udp", buf[:n], time.Now())
 	}
 }
 
 // handleTrap keeps an SNMP trap as a log message (ld_trap.go), and answers an inform.
-func (s *LdService) handleTrap(u *net.UDPConn, from netip.AddrPort, dst netip.Addr, b []byte, now time.Time) {
+func (s *LdService) handleTrap(u *net.UDPConn, from netip.AddrPort, dst netip.Addr, ifx int, b []byte, now time.Time) {
 	src := from.Addr().Unmap()
 	defer func() {
 		if r := recover(); r != nil {
@@ -402,12 +415,12 @@ func (s *LdService) handleTrap(u *net.UDPConn, from netip.AddrPort, dst netip.Ad
 	}
 	m := core.LdMsg{T: now.UnixMilli(), Host: src.String(), Prog: trapProg, Fac: 1, Sev: sev, Msg: text, Src: src.String(), Via: "trap"}
 	if s.dropRule(&m) != "" {
-		s.noteSender(src, dst, "trap", &m, len(b), now)
+		s.noteSender(src, LdDest{dst, ifx}, "trap", &m, len(b), now)
 		return
 	}
 	s.Store.Add(m)
 	ldStats.parsed.Add(1)
-	s.noteSender(src, dst, "trap", &m, len(b), now)
+	s.noteSender(src, LdDest{dst, ifx}, "trap", &m, len(b), now)
 }
 
 // noteTrapProblem logs, at most once in 10 minutes per sender, why its trap was not kept.
@@ -449,6 +462,7 @@ func connAddr(c net.Conn) (src, dst netip.Addr) {
 func (s *LdService) serve(c net.Conn, proto string) {
 	defer c.Close()
 	src, dst := connAddr(c)
+	ifx := connIface(c)
 	if !src.IsValid() || !s.allowed(src) {
 		ldStats.refused.Add(1)
 		s.noteRefused(src)
@@ -495,7 +509,7 @@ func (s *LdService) serve(c net.Conn, proto string) {
 	for {
 		msg, err := ldReadFramed(br, max)
 		if len(msg) > 0 {
-			s.Handle(src, dst, proto, msg, time.Now())
+			s.handle(src, dst, ifx, proto, msg, time.Now())
 		}
 		if err != nil {
 			return
@@ -556,8 +570,13 @@ func ldReadFramed(br *bufio.Reader, max int) ([]byte, error) {
 	}
 }
 
-// handle takes one message (dst: the local address it came in on, invalid when that is not known).
+// Handle takes one message (dst: the local address it came in on, invalid when that is not known).
 func (s *LdService) Handle(src, dst netip.Addr, via string, b []byte, now time.Time) {
+	s.handle(src, dst, 0, via, b, now)
+}
+
+// handle is Handle with the index of the interface the message came in on (0: not known).
+func (s *LdService) handle(src, dst netip.Addr, ifx int, via string, b []byte, now time.Time) {
 	defer func() {
 		if r := recover(); r != nil {
 			ldStats.dropped.Add(1)
@@ -585,7 +604,7 @@ func (s *LdService) Handle(src, dst netip.Addr, via string, b []byte, now time.T
 	cfg := s.Config()
 	m := parseSyslog(b, src, via, now, cfg.MaxLineOrDefault())
 	if s.dropRule(&m) != "" { // a drop rule: not kept, but the sender was heard
-		s.noteSender(src, dst, via, &m, len(b), now)
+		s.noteSender(src, LdDest{dst, ifx}, via, &m, len(b), now)
 		return
 	}
 	if s.keepRaw.Load() {
@@ -593,7 +612,7 @@ func (s *LdService) Handle(src, dst netip.Addr, via string, b []byte, now time.T
 	}
 	s.Store.Add(m)
 	ldStats.parsed.Add(1)
-	s.noteSender(src, dst, via, &m, len(b), now)
+	s.noteSender(src, LdDest{dst, ifx}, via, &m, len(b), now)
 }
 
 func (s *LdService) noteRefused(src netip.Addr) {
@@ -608,7 +627,7 @@ func (s *LdService) noteRefused(src netip.Addr) {
 	}
 }
 
-func (s *LdService) noteSender(src, dst netip.Addr, via string, m *core.LdMsg, n int, now time.Time) {
+func (s *LdService) noteSender(src netip.Addr, dst LdDest, via string, m *core.LdMsg, n int, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	e := s.BySender[src]
@@ -624,9 +643,9 @@ func (s *LdService) noteSender(src, dst netip.Addr, via string, m *core.LdMsg, n
 	if m.Host != "" && m.Host != m.Src {
 		e.Host = m.Host
 	}
-	if dst.IsValid() {
+	if dst.Addr.IsValid() {
 		if e.To == nil {
-			e.To = map[netip.Addr]time.Time{}
+			e.To = map[LdDest]time.Time{}
 		}
 		if _, ok := e.To[dst]; ok || len(e.To) < 8 {
 			e.To[dst] = now
@@ -723,16 +742,33 @@ func (s *LdService) senderName(a netip.Addr) string {
 // Senders lists what this node has heard from.
 func (s *LdService) Senders() []LdSenderInfo {
 	node := core.SelfHost()
+	var dc *core.DaemonConfig
+	if s.sup != nil {
+		dc = s.sup.Config()
+	}
+	gws := newLdGatewayMap(dc, core.LocalNodeID())
 	s.mu.Lock()
 	out := make([]LdSenderInfo, 0, len(s.BySender))
 	for a, e := range s.BySender {
-		info := LdSenderInfo{Addr: a.String(), Host: e.Host, Via: e.Via, First: e.First.Unix(), Last: e.Last.Unix(), Msgs: e.Msgs, Bytes: e.Bytes, Node: node}
+		info := LdSenderInfo{Addr: a.String(), Host: e.Host, Via: e.Via, First: e.First.Unix(), Last: e.Last.Unix(), Msgs: e.Msgs, Bytes: e.Bytes, Node: node, Gateways: []int{}}
+		seen, gw := map[netip.Addr]bool{}, map[int]bool{}
 		for d, t := range e.To {
-			if time.Since(t) < 15*time.Minute {
-				info.To = append(info.To, d.String())
+			if time.Since(t) >= 15*time.Minute {
+				continue
+			}
+			if !seen[d.Addr] {
+				seen[d.Addr] = true
+				info.To = append(info.To, d.Addr.String())
+			}
+			for _, id := range gws.of(a, d) {
+				gw[id] = true
 			}
 		}
 		sort.Strings(info.To)
+		for id := range gw {
+			info.Gateways = append(info.Gateways, id)
+		}
+		sort.Ints(info.Gateways)
 		out = append(out, info)
 	}
 	s.mu.Unlock()

@@ -60,6 +60,12 @@ func (s *LdService) ParseLdQuery(v url.Values) (core.LdQuery, error) {
 			return q, fmt.Errorf("source: %q is neither an address nor a name (letters, digits, . - _ and * wildcards)", x)
 		}
 	}
+	if x := strings.TrimSpace(v.Get("node")); x != "" {
+		if !core.LdNodeRE.MatchString(x) {
+			return q, fmt.Errorf("node: %q is not a node name or address (letters, digits, . - _ : and * wildcards)", x)
+		}
+		q.Node = x
+	}
 	q.Limit, _ = strconv.Atoi(v.Get("limit"))
 	q.Field = strings.TrimSpace(v.Get("field"))
 	if m := v.Get("measure"); m != "" {
@@ -226,6 +232,7 @@ var LogSearchProps = []core.McpProp{
 	{Name: "program", Typ: "string", Desc: "Only this program, tag or application name (sshd, %LINK-3-UPDOWN, TRAFFIC; * wildcards work)."},
 	{Name: "severity", Typ: "string", Desc: "This severe or worse: emerg, alert, crit, err, warning, notice, info, debug (or 0 to 7). `err` gives emerg, alert, crit and err.", Enum: []string{"emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"}},
 	{Name: "source", Typ: "string", Desc: "Only messages received from this sender: its address, or its name (the name on Configure ▸ Senders, the name its address reverse-looks-up to, or the host name its messages give; * wildcards: sw*.example.com)."},
+	{Name: "node", Typ: "string", Desc: "Only messages received by this cluster node: its name (as list_nodes and the node of a message give it) or its cluster address; * wildcards."},
 	{Name: "limit", Typ: "integer", Desc: "How many messages, default 200, at most 5000."},
 	{Name: "oldest_first", Typ: "string", Desc: "true: the oldest matches of the range (default: the newest).", Enum: []string{"true", "false"}},
 	{Name: "fields", Typ: "string", Desc: "true: list each message's fields (name and value) with it.", Enum: []string{"true", "false"}},

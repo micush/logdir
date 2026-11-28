@@ -1,5 +1,61 @@
 # Changelog
 
+## [v56] - 2026-11-28 — Logs: filter messages by node; the Topology "Heard by" picker is gone
+
+### Removed
+- **Heard by** (v55), the node picker beside the Topology page's **Filter senders** box, at the owner's request. The filter box stays. The Topology page, its styles and its help are as they were in v54.
+
+### Added
+- **`node=` in the Logs page's filter box**: only the messages a cluster node received. It takes the node's name (as the Node column shows it) or its cluster address, with or without the port, with `*` wildcards and case ignored: `node=log2`, `node=log*`, `node=10.0.0.2`. It combines with words, `host=`, `program=`, `source=` and the severity, and it applies to the messages, the counts and charts, and Follow.
+- **Only this node** in a message's right-click menu, and the Node column's names (shown when more than one node answers) are clickable, like Host and Program.
+- Saved searches keep it (`node` in `settings.logs.saved`; omitted when empty, so a file without it reads as before). Opening one puts `node=` back in the box.
+- **Ship messages like this** and **Drop messages like this** leave `node=` out, because every node ships and drops what it receives itself.
+- API: `node` on `GET /api/logs/search`, `/tail` and `/stats` (and so on `--logs-search` through `--logs-args`). MCP: `node` on `logs_search`, `logs_tail` and `logs_stats`. A value outside letters, digits, `. - _ : [ ]` and `*` is refused with a message.
+
+### How it works
+- A node's store holds only what that node received. So a node that is not the one asked for answers a search, tail or count with nothing (`LdService.local`), and the per-hour rollups and indexes that counts use cannot leak its messages into the result.
+- The node that asked also drops any answer from another node (`replyForNode` in `fanEach`), matching by the node name in the answer or the address it was asked at. This covers a node on an older version, which ignores the field and answers in full.
+
+### Verified
+- New tests `TestLdNodeFilterLocal`, `TestLdNodeFilterMerge` and `TestLdNodeFilterInput`:
+  - search, tail and stats for the node's own name, in another case, as a wildcard, and for other names;
+  - the merge keeping or dropping answers by name, address and address without the port, an old node's answer, a stats answer and an empty answer;
+  - the API and a saved search refusing bad values.
+- Live, one daemon with PAM sign-in, four UDP messages:
+  - the API gives 4 messages for `node=` empty, `vm`, `VM` and `v*`, 0 for `other`, and refuses `bad;x`; tail and stats agree;
+  - in headless Chromium, light and dark: `node=other` shows none, `hello node=vm` shows 4, and right-click ▸ **Only this node** writes `node=vm`;
+  - a saved search with `node` is stored and reopens as `node=vm hello` with the bookmark filled, and a bad node is refused when saving;
+  - no page errors.
+- The daemon starts on a v54-style configuration holding a saved search without `node`. CLAUDE.md names `testdata/v1_config.json` for this, but the tree has no such file.
+- gofmt, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0 go vet ./...` and `CGO_ENABLED=0 go test ./...`, builds for linux amd64, arm64, arm, 386 and riscv64, `node --check` on every script.
+
+### Not verified
+- Two real clustered nodes: the node gate and the merge-side drop were tested in-process, not across two daemons.
+- The clickable Node column: it is only drawn when more than one node answers, which one daemon cannot produce.
+- A mixed-version cluster: a v55 or older node reads a saved search that has `node` as an unknown key and refuses the settings. Save one only once every node runs v56.
+
+## [v55] - 2026-11-28 — Topology: filter the senders by the node that heard them
+
+### Added
+- **Heard by**, a picker beside the **Filter senders** box on the Topology page. **Heard by any node** shows every sender, as before. **Heard by `<node>`** shows only the senders that node heard, and their tooltips give that node's message counts and times. It works together with the text filter. The node names come from the senders list the page already reads (`node` in `/api/logs/senders`). The picker appears only when two or more nodes hear senders. A node that goes quiet stays picked until you pick another.
+- It is separate from the top bar's **Node** picker, which chooses the node whose GUI you are using.
+- The picker fills its own slot in the top bar (`renderTopoNodePick` in `core.js`) and does not rebuild the bar. The bar is not redrawn while something in it has the focus, and the filter box usually has it, so a rebuilt picker would not have appeared until the focus moved. The filter keeps its focus.
+- Help ▸ Topology describes it. No daemon, API or CLI change.
+
+### Verified
+- Headless Chromium, light and dark, against a live daemon with PAM sign-in and a mocked two-node senders list (`vm`, `node-b`):
+  - the options are any node, `node-b` and `vm`, and the filter box keeps the focus;
+  - **any**: three senders, one heard by both nodes with 17 messages;
+  - **node-b**: two senders, the shared one with node-b's 7 messages;
+  - **node-b** with the filter `10.2`: one sender; **vm** with `10.2`: none;
+  - back to **any**: three;
+  - no page errors; screenshots checked.
+  With one node the picker is not shown.
+- `node --check` on every script, gofmt, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0 go vet ./...` and `CGO_ENABLED=0 go test ./...`, builds for linux amd64, arm64, arm, 386 and riscv64.
+
+### Not verified
+- Two real clustered nodes: the second node's senders were mocked in the browser.
+
 ## [v54] - 2026-11-28 — Topology draws a sender only under the gateway that heard it
 
 ### Fixed

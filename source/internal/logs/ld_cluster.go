@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/netip"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -87,6 +89,9 @@ func (s *LdService) local(ctx context.Context, m ldQueryMsg) (ldQueryReply, bool
 				m.Query.SrcSet = map[string]bool{}
 			}
 		}
+	}
+	if (m.Op == "search" || m.Op == "tail" || m.Op == "stats") && !s.nodeMatches(m.Query.Node, core.SelfHost()) {
+		return r, true // node= names another node: nothing here (the merges skip an empty reply)
 	}
 	switch m.Op {
 	case "search":
@@ -214,6 +219,8 @@ func (s *LdService) fanEach(ctx context.Context, m ldQueryMsg, part func(ldFanSt
 		switch {
 		case err != nil:
 			st.errs = append(st.errs, NodeError{node, err.Error()})
+		case m.Query.Node != "" && !s.replyForNode(m.Query.Node, node, r):
+			// node= names another node: a node too old to know the field answered anyway; its answer is left out
 		case node == self && len(peers) > 0:
 			st.reps = append([]ldQueryReply{*r}, st.reps...) // this node first, as before
 		default:
@@ -723,4 +730,54 @@ func (s *LdService) nameSources(v []LdView) {
 			v[i].SourceName = names[a.Unmap()]
 		}
 	}
+}
+
+// nodeMatches says whether node= (pat; "" is every node) names the node called name: its host name (* wildcards, case ignored)
+// or, for this node, its cluster address with or without the port.
+func (s *LdService) nodeMatches(pat, name string) bool {
+	if pat == "" {
+		return true
+	}
+	p := strings.ToLower(pat)
+	if core.LdGlob(p, strings.ToLower(name)) {
+		return true
+	}
+	if strings.EqualFold(name, core.SelfHost()) {
+		if a := s.selfAddr(); a != "" {
+			if core.LdGlob(p, strings.ToLower(a)) {
+				return true
+			}
+			if h, _, err := net.SplitHostPort(a); err == nil && core.LdGlob(p, strings.ToLower(h)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// replyForNode says whether a node's answer to a search, tail or stats belongs in a node= result: an empty reply (a node that is
+// not the one asked for) does; one with messages or counts does when the node that answered matches, by its host name (in the
+// answer) or by the cluster address it was asked at (addr).
+func (s *LdService) replyForNode(pat, addr string, r *ldQueryReply) bool {
+	if r == nil {
+		return true
+	}
+	var name string
+	switch {
+	case r.Answer != nil:
+		name = r.Answer.Node
+	case r.Stats != nil:
+		name = r.Stats.Node
+	default:
+		return true
+	}
+	if s.nodeMatches(pat, name) {
+		return true
+	}
+	p := strings.ToLower(pat)
+	if core.LdGlob(p, strings.ToLower(addr)) {
+		return true
+	}
+	h, _, err := net.SplitHostPort(addr)
+	return err == nil && core.LdGlob(p, strings.ToLower(h))
 }

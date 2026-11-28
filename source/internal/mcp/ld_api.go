@@ -37,7 +37,7 @@ func logMCPTools() []mcpTool {
 		{name: "logs_search", title: "Search the logs",
 			desc: "Search the syslog the cluster collects: every node keeps what it received, so the search asks every node and merges the answers by time (newest last). " +
 				"Each message has time (UTC), host, program, pid, facility, severity, message, the sender address (source), how it arrived (udp, tcp, tls) and the node that received it. " +
-				"Narrow with q (words, and/or/not), host, program, severity (this severe or worse), source and a range; the answer says when there are more matches than the limit (then it holds the newest) and node_errors names a node that did not answer. " +
+				"Narrow with q (words, and/or/not), host, program, severity (this severe or worse), source, node (the node that received it) and a range; the answer says when there are more matches than the limit (then it holds the newest) and node_errors names a node that did not answer. " +
 				"Start with logs_stats to see which hosts and programs are noisy, then search them.",
 			noNode: true, props: logs.LogSearchProps,
 			run: func(c *mcpCtx) (any, error) {
@@ -51,6 +51,7 @@ func logMCPTools() []mcpTool {
 				{Name: "q", Typ: "string", Desc: "Words to find (see logs_search)."},
 				{Name: "host", Typ: "string", Desc: "Only this host."},
 				{Name: "program", Typ: "string", Desc: "Only this program."},
+				{Name: "node", Typ: "string", Desc: "Only what this cluster node received (its name or cluster address; * wildcards)."},
 				{Name: "severity", Typ: "string", Desc: "This severe or worse.", Enum: []string{"emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"}},
 				{Name: "limit", Typ: "integer", Desc: "How many, default 100."},
 				{Name: "after", Typ: "string", Desc: "Only messages after this time (milliseconds since 1970, as t in an earlier answer)."},
@@ -69,7 +70,7 @@ func logMCPTools() []mcpTool {
 				{Name: "field", Typ: "string", Desc: "Also count the values of this field among the matching messages (top_values): dst_port, action, src_ip, rule, or host, program, sender, severity … Reads every matching message, so a long range takes longer."},
 				{Name: "measure", Typ: "string", Desc: "With field: per value, also count distinct:FIELD (how many different values of another field, e.g. distinct:dst_port per src_ip: a port scan; exact up to 128, about 1.6% off past that) or sum:FIELD (add up its numbers, e.g. sum:bytes). top_values are then ordered by it."},
 				{Name: "values", Typ: "string", Desc: "With field and step: these values of the field (comma-separated, up to 10) counted per bucket, in value_series."},
-			}, logs.LogSearchProps[:8]...),
+			}, logs.LogSearchProps[:9]...), // q … source, node
 			run: func(c *mcpCtx) (any, error) {
 				b, err := c.get("/api/logs/stats?" + logQS(c, nil))
 				return asAny(b), err

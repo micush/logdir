@@ -46,7 +46,7 @@ VIEWS.logs = (() => {
     ["warning-", "Warning or less severe"], ["notice-", "Notice or less severe"], ["info-", "Info and debug"], ["debug=", "Debug only"]];
   const REFRESH_MS = 15000, FOLLOW_MS = 2000, FOLLOW_KEEP = 2000;
   // what the page keeps when it is left and come back to
-  const kept = { range: "15m", severity: "", host: "", program: "", source: "", q: "", page: 0, size: 25, field: "", measure: "", over: false };
+  const kept = { range: "15m", severity: "", host: "", program: "", source: "", node: "", q: "", page: 0, size: 25, field: "", measure: "", over: false };
   const opened = new Set();   // messages whose fields are shown (by time, sender and text)
   const SEVNAMES = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
   const count = (v) => (Number(v) || 0).toLocaleString();
@@ -108,18 +108,21 @@ VIEWS.logs = (() => {
     if (kept.program) p.set("program", kept.program);
     if (kept.severity) p.set("severity", kept.severity);
     if (kept.source) p.set("source", kept.source);
+    if (kept.node) p.set("node", kept.node);
     for (const [k, v] of Object.entries(extra || {})) p.set(k, v);
     return p;
   };
-  // The one filter box: words (and, or, not, !word) plus host=sw*, program=sshd and source=10.1.1.1, which narrow like the row menu does.
-  const filterText = () => [kept.host && "host=" + kept.host, kept.program && "program=" + kept.program, kept.source && "source=" + kept.source, kept.q].filter(Boolean).join(" ");
+  // The one filter box: words (and, or, not, !word) plus host=sw*, program=sshd, source=10.1.1.1 and node=log2 (the node that received it),
+  // which narrow like the row menu does.
+  const filterText = () => [kept.host && "host=" + kept.host, kept.program && "program=" + kept.program, kept.source && "source=" + kept.source, kept.node && "node=" + kept.node, kept.q].filter(Boolean).join(" ");
   function readFilter() {
     const rest = [];
-    kept.host = kept.program = kept.source = "";
+    kept.host = kept.program = kept.source = kept.node = "";
     for (const w of qIn.value.trim().split(/\s+/).filter(Boolean)) {
-      const m = /^(host|program|prog|source|src)=(.+)$/i.exec(w);
+      const m = /^(host|program|prog|source|src|node)=(.+)$/i.exec(w);
       if (!m) rest.push(w);
       else if (/^host$/i.test(m[1])) kept.host = m[2];
+      else if (/^node$/i.test(m[1])) kept.node = m[2];
       else if (/^(program|prog)$/i.test(m[1])) kept.program = m[2];
       else kept.source = m[2];
     }
@@ -133,7 +136,7 @@ VIEWS.logs = (() => {
   }
   // ── saved searches (settings.logs.saved, shared): the bookmark lists them and opens one, the disk names what the page shows;
   // both sit right after the filter box, the bookmark first ──
-  const savedOf = () => ({ q: kept.q, range: kept.range, severity: kept.severity, host: kept.host, program: kept.program, source: kept.source,
+  const savedOf = () => ({ q: kept.q, range: kept.range, severity: kept.severity, host: kept.host, program: kept.program, source: kept.source, node: kept.node,
     field: kept.field, measure: kept.field ? kept.measure : "", over_time: !!(kept.field && kept.over) });
   const sameAs = (x) => { const c = savedOf(); return Object.keys(c).every((k) => (x[k] || (k === "range" ? "1h" : k === "over_time" ? false : "")) === c[k]); };
   function drawSaved() {
@@ -191,7 +194,7 @@ VIEWS.logs = (() => {
   }
   function savedText(x) {
     const r = RANGES.find((y) => y[0] === (x.range || "1h")), sv = SEVS.find((y) => y[0] === (x.severity || ""));
-    const filt = [x.q, x.host && "host=" + x.host, x.program && "program=" + x.program, x.source && "source=" + x.source].filter(Boolean).join(" ");
+    const filt = [x.q, x.host && "host=" + x.host, x.program && "program=" + x.program, x.source && "source=" + x.source, x.node && "node=" + x.node].filter(Boolean).join(" ");
     return [filt || "every message", r ? r[1] : x.range, sv ? sv[1] : x.severity, x.field ? "values of " + x.field + (x.measure ? " (" + x.measure.replace(/^distinct:/, "different ").replace(/^sum:/, "sum of ") + ")" : "") + (x.over_time ? " over time" : "") : ""].filter(Boolean).join(" · ");
   }
   async function loadSaved() {
@@ -199,7 +202,7 @@ VIEWS.logs = (() => {
     drawSaved();
   }
   function openSaved(x) {
-    set({ q: x.q || "", range: x.range || "1h", severity: x.severity || "", host: x.host || "", program: x.program || "", source: x.source || "",
+    set({ q: x.q || "", range: x.range || "1h", severity: x.severity || "", host: x.host || "", program: x.program || "", source: x.source || "", node: x.node || "",
       field: x.field || "", measure: x.measure || "", over: !!x.over_time });
   }
   function saveDialog() {
@@ -230,16 +233,18 @@ VIEWS.logs = (() => {
     });
     name.focus();
   }
+  // the page's filter for a shipping destination or a drop rule: without node=, which they have no use for (each node ships and drops what it receives)
+  const ruleText = () => filterText().split(/\s+/).filter((w) => w && !/^node=/i.test(w)).join(" ");
   // a new shipping destination with what the page is filtered on now, or, with no filter, this message's host and program (Configure ▸ Shipping)
   function shipLikeThis(m) {
-    const f = shipFilterParse(filterText());
+    const f = shipFilterParse(ruleText());
     if (!Object.keys(f).length) { if (m.host) f.host = m.host; if (m.program) f.program = m.program; }
     state.prefill.ship = { type: "syslog", ...f, ...shipSevFields(kept.severity) };
     selectTab("cfg_shipping");
   }
   // a new drop rule: the page's filter and severity, or that message's program and its first words
   function dropLikeThis(m) {
-    let f = shipFilterParse(filterText());
+    let f = shipFilterParse(ruleText());
     if (!Object.keys(f).length) {
       f = {};
       if (m.program) f.program = m.program;
@@ -260,8 +265,9 @@ VIEWS.logs = (() => {
   function messageMenu(m) {
     const own = [["Only this host", () => set({ host: m.host || "" })], ["Only this program", () => set({ program: m.program || "" })],
       ["This severity or worse", () => set({ severity: m.severity })], ["Only this sender", () => set({ source: m.source || "" })],
+      ["Only this node", () => set({ node: m.node || "" })],
       ["Copy message", () => { try { navigator.clipboard.writeText(m.message); } catch (_) { /* no clipboard */ } }],
-      ["Ship messages like this…", () => shipLikeThis(m)], ["Drop messages like this…", () => dropLikeThis(m)]].filter((it) => !(it[0] === "Only this host" && !m.host) && !(it[0] === "Only this program" && !m.program));
+      ["Ship messages like this…", () => shipLikeThis(m)], ["Drop messages like this…", () => dropLikeThis(m)]].filter((it) => !(it[0] === "Only this host" && !m.host) && !(it[0] === "Only this program" && !m.program) && !(it[0] === "Only this node" && !m.node));
     return m.source ? [...own, "-", ...netToolMenu(m.source)] : own;
   }
   // the host column: what the sender is called (the first part of its DNS name, else its name in Configure ▸ Senders), the same name the Senders
@@ -297,7 +303,7 @@ VIEWS.logs = (() => {
       h("td", {}, prog || "–"),
       h("td", { class: "qmsg" }, m.message, m.fields && m.fields.length ? h("button", { type: "button", class: "qlink qfbtn", "aria-expanded": String(opened.has(msgKey(m))), title: opened.has(msgKey(m)) ? "Hide the fields" : "Show the fields read from this message",
         onclick: () => { const k = msgKey(m); if (opened.has(k)) opened.delete(k); else opened.add(k); drawMessages(); } }, m.fields.length + " field" + (m.fields.length === 1 ? "" : "s")) : null),
-      multi ? h("td", { class: "mono muted small" }, m.node || "") : null);
+      multi ? h("td", { class: "mono muted small" }, m.node ? h("button", { type: "button", class: "qlink", title: "Only this node", onclick: () => set({ node: m.node }) }, m.node) : "") : null);
   }
   function drawMessages() {
     const r = res || { nodes: 1, node_errors: [] };
@@ -546,7 +552,7 @@ VIEWS.logs = (() => {
     try {
       const last = msgs.length ? msgs[msgs.length - 1].t : Date.now() - 60000;
       const p = new URLSearchParams({ after: String(last), limit: "500", fields: "1" });
-      for (const k of ["q", "host", "program", "severity"]) if (kept[k]) p.set(k, kept[k]);
+      for (const k of ["q", "host", "program", "severity", "node"]) if (kept[k]) p.set(k, kept[k]);
       const r = (await api("GET", "/api/logs/tail?" + p.toString())).data;
       if (!following) return;
       setBad("");

@@ -61,6 +61,13 @@ func (w *WebServer) handleLogTail(rw http.ResponseWriter, r *http.Request, s *Se
 			return
 		}
 	}
+	if x := strings.TrimSpace(v.Get("node")); x != "" {
+		if !core.LdNodeRE.MatchString(x) {
+			core.JsonError(rw, http.StatusBadRequest, "node: not a node name or address")
+			return
+		}
+		q.Node = x
+	}
 	q.Limit, _ = strconv.Atoi(v.Get("limit"))
 	if q.Limit <= 0 {
 		q.Limit = 100

@@ -69,18 +69,20 @@ type LdDest struct {
 
 // LdSenderInfo is one sender in the status.
 type LdSenderInfo struct {
-	Addr  string   `json:"addr"`
-	Name  string   `json:"name,omitempty"`
-	Host  string   `json:"host,omitempty"` // the host name the sender's messages give
-	RDNS  string   `json:"rdns,omitempty"` // the name the address reverse-looks-up to (sw1.example.com); empty while unknown or when it has none
-	Rev   string   `json:"rev,omitempty"`  // its host part (sw1): what Topology calls the sender
-	Via   string   `json:"via,omitempty"`
-	First int64    `json:"first_seen"`
-	Last  int64    `json:"last_seen"`
-	Msgs  uint64   `json:"messages"`
-	Bytes uint64   `json:"bytes"`
-	Node  string   `json:"node,omitempty"`
-	To    []string `json:"to,omitempty"` // the addresses of this node it sent to in the last 15 minutes
+	Addr  string `json:"addr"`
+	Name  string `json:"name,omitempty"`
+	Host  string `json:"host,omitempty"` // the host name the sender's messages give
+	RDNS  string `json:"rdns,omitempty"` // the name the address reverse-looks-up to (sw1.example.com); empty while unknown or when it has none
+	Rev   string `json:"rev,omitempty"`  // its host part (sw1): what Topology calls the sender
+	Via   string `json:"via,omitempty"`
+	First int64  `json:"first_seen"`
+	Last  int64  `json:"last_seen"`
+	Msgs  uint64 `json:"messages"`
+	Bytes uint64 `json:"bytes"`
+	Node  string `json:"node,omitempty"`
+	// NodeAddr is the cluster address of that node (host:port), so node= can name it either way (Topology's filter).
+	NodeAddr string   `json:"node_addr,omitempty"`
+	To       []string `json:"to,omitempty"` // the addresses of this node it sent to in the last 15 minutes
 	// Gateways are the gateways (group numbers) this node heard it on in the last 15 minutes: the Topology page draws it under
 	// those only.  An anycast address carried by several gateways belongs to the one whose interface the messages came in on
 	// (ldGatewaysOf).  Never null, so a node that sends it is told from an older one that does not.
@@ -741,7 +743,7 @@ func (s *LdService) senderName(a netip.Addr) string {
 
 // Senders lists what this node has heard from.
 func (s *LdService) Senders() []LdSenderInfo {
-	node := core.SelfHost()
+	node, naddr := core.SelfHost(), s.selfAddr()
 	var dc *core.DaemonConfig
 	if s.sup != nil {
 		dc = s.sup.Config()
@@ -750,7 +752,7 @@ func (s *LdService) Senders() []LdSenderInfo {
 	s.mu.Lock()
 	out := make([]LdSenderInfo, 0, len(s.BySender))
 	for a, e := range s.BySender {
-		info := LdSenderInfo{Addr: a.String(), Host: e.Host, Via: e.Via, First: e.First.Unix(), Last: e.Last.Unix(), Msgs: e.Msgs, Bytes: e.Bytes, Node: node, Gateways: []int{}}
+		info := LdSenderInfo{Addr: a.String(), Host: e.Host, Via: e.Via, First: e.First.Unix(), Last: e.Last.Unix(), Msgs: e.Msgs, Bytes: e.Bytes, Node: node, NodeAddr: naddr, Gateways: []int{}}
 		seen, gw := map[netip.Addr]bool{}, map[int]bool{}
 		for d, t := range e.To {
 			if time.Since(t) >= 15*time.Minute {

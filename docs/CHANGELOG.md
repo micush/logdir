@@ -1,5 +1,22 @@
 # Changelog
 
+## [v57] - 2026-11-28 — Topology: node= in the Filter senders box
+
+### Added
+- **`node=` in the Topology page's Filter senders box**: only the senders a node heard. It takes the node's name or its cluster address, with or without the port, and `*` wildcards (`node=log2`, `node=log*`, `node=10.0.0.2:8444`, `node=10.0.0.2`). It works with `and`, `or`, `not` and the other words, the same as `node=` on the Logs page.
+- Each sender entry (`/api/logs/senders`) now also carries `node_addr`, the cluster address of the node that heard it, so Topology can match it.
+- Help: the Topology filter's `node=`.
+
+### Verified
+- gofmt, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0 go vet ./...` and `CGO_ENABLED=0 go test ./...`, builds for linux amd64, arm64, arm, 386 and riscv64, and `node --check` of every script.
+- **A real daemon with real PAM and a gateway on a veth; syslog sent to the VIP from the veth's other address.** In Chromium (light and dark), the sender appeared under the gateway. In the Filter senders box:
+  - `node=*11155`, `node=127.0.0.1` (the cluster address without the port), `node=vm` and `node=v*` kept it.
+  - `node=*11999` and `not node=*11155` hid it.
+
+### Not verified
+- A cluster of several nodes on the Topology page. One daemon was run for this change; matching by another node's address is the same code path, and the v56 two-node run covered `node=` on the Logs page.
+- `testdata/v1_config.json`, which CLAUDE.md names, is not in this tree (as in v54 to v56).
+
 ## [v56] - 2026-11-28 — Logs: filter messages by node; the Topology "Heard by" picker is gone
 
 ### Removed

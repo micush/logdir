@@ -297,13 +297,13 @@ VIEWS.logs = (() => {
     const prog = m.program ? h("button", { type: "button", class: "qlink", title: "Only this program", onclick: () => set({ program: m.program }) }, m.program, m.pid ? h("span", { class: "muted" }, "[" + m.pid + "]") : null) : null;
     return h("tr", { oncontextmenu: rowMenu(messageMenu(m)), title: m.source ? "Sender " + m.source + (m.source_name ? " (" + m.source_name + ")" : "") : null },
       h("td", { class: "mono nowrap", title: m.time }, clock(m.t, showTime())),
-      h("td", {}, h("span", { class: sevCls(m.severity) }, m.severity)),
-      h("td", {}, hostCell(m)),
-      h("td", { class: "mono" }, m.source ? h("button", { type: "button", class: "qlink mono", title: "Only this sender", onclick: () => set({ source: m.source }) }, m.source) : "–"),
-      h("td", {}, prog || "–"),
+      h("td", { class: "qcut" }, h("span", { class: sevCls(m.severity) }, m.severity)),
+      h("td", { class: "qcut" }, hostCell(m)),
+      h("td", { class: "mono qcut" }, m.source ? h("button", { type: "button", class: "qlink mono", title: "Only this sender: " + m.source, onclick: () => set({ source: m.source }) }, m.source) : "–"),
+      h("td", { class: "qcut", title: m.program ? m.program + (m.pid ? "[" + m.pid + "]" : "") : null }, prog || "–"),
       h("td", { class: "qmsg" }, m.message, m.fields && m.fields.length ? h("button", { type: "button", class: "qlink qfbtn", "aria-expanded": String(opened.has(msgKey(m))), title: opened.has(msgKey(m)) ? "Hide the fields" : "Show the fields read from this message",
         onclick: () => { const k = msgKey(m); if (opened.has(k)) opened.delete(k); else opened.add(k); drawMessages(); } }, m.fields.length + " field" + (m.fields.length === 1 ? "" : "s")) : null),
-      multi ? h("td", { class: "mono muted small" }, m.node ? h("button", { type: "button", class: "qlink", title: "Only this node", onclick: () => set({ node: m.node }) }, m.node) : "") : null);
+      multi ? h("td", { class: "mono muted small qcut", title: m.node || null }, m.node ? h("button", { type: "button", class: "qlink", title: "Only this node", onclick: () => set({ node: m.node }) }, m.node) : "") : null);
   }
   function drawMessages() {
     const r = res || { nodes: 1, node_errors: [] };
@@ -326,8 +326,8 @@ VIEWS.logs = (() => {
       mkBtn("›", "Next page", kept.page >= pageCount - 1, kept.page + 1), mkBtn("»", "Last page", kept.page >= pageCount - 1, pageCount - 1));
     pager.hidden = pageCount < 2;
     const body = list.length
-      ? h("div", { class: "scroll" }, h("table", { class: "qlogs" },
-        h("thead", {}, h("tr", {}, ["Time", "Severity", "Host", "Address", "Program", "Message", multi ? "Node" : null].filter((x) => x != null).map((x) => h("th", {}, x)))),
+      ? h("div", { class: "scroll" }, h("table", { class: "qlogs" + (showTime() ? " dated" : "") },   // fixed widths: the columns do not move from page to page
+        h("thead", {}, h("tr", {}, [["Time", "qc-time"], ["Severity", "qc-sev"], ["Host", "qc-host"], ["Address", "qc-addr"], ["Program", "qc-prog"], ["Message", "qc-msg"], multi ? ["Node", "qc-node"] : null].filter((x) => x != null).map(([x, c]) => h("th", { class: c }, x)))),
         h("tbody", {}, list.map((m) => opened.has(msgKey(m)) && m.fields && m.fields.length ? [row(m, multi), fieldsRow(m, multi ? 7 : 6)] : row(m, multi)))))
       : h("div", { class: "empty" }, "No message matches in this range.");
     const nodeErr = (r.node_errors || []).length ? h("span", { class: "bad-text small", title: r.node_errors.map((e) => e.node + ": " + e.error).join("\n") }, " " + r.node_errors.length + " of " + r.nodes + " nodes did not answer") : null;
@@ -402,8 +402,8 @@ VIEWS.logs = (() => {
     opt = opt || {};
     const total = (stats && stats.total) || 0;
     const body = rows && rows.length
-      ? h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, opt.col || title.replace("Busiest ", "").replace(/^./, (c) => c.toUpperCase())), h("th", { class: "num" }, "Messages"), h("th", { class: "num" }, "Share"))),
-        h("tbody", {}, rows.map((x) => h("tr", {}, h("td", {}, h("button", { type: "button", class: "qlink", title: "Only this " + key, onclick: () => pick(x.name) }, x.name)),
+      ? h("div", { class: "scroll" }, h("table", { class: "qcounts" }, h("thead", {}, h("tr", {}, h("th", {}, opt.col || title.replace("Busiest ", "").replace(/^./, (c) => c.toUpperCase())), h("th", { class: "num" }, "Messages"), h("th", { class: "num" }, "Share"))),
+        h("tbody", {}, rows.map((x) => h("tr", {}, h("td", {}, h("button", { type: "button", class: "qlink", title: "Only this " + key + ": " + x.name, onclick: () => pick(x.name) }, x.name)),
           h("td", { class: "num" }, count(x.count)), h("td", { class: "num" }, total ? (x.count * 100 / total).toFixed(1) + "%" : "–"))))))
       : h("div", { class: "empty" }, "None in this range.");
     return h("div", { class: "card" }, h("header", { class: "bar" }, h("h2", {}, opt.head || tc(title)), h("span", { class: "grow" }),
@@ -447,8 +447,8 @@ VIEWS.logs = (() => {
       return h("td", { class: "num", title: x.numeric < x.count ? count(x.numeric) + " of " + count(x.count) + " messages have a number in " + mf : null }, fmtNum(x.sum));
     };
     const body = rows.length
-      ? h("div", { class: "scroll" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Value"), h("th", { class: "num" }, "Messages"), mcol ? h("th", { class: "num" }, mcol) : null, h("th", { class: "num" }, "Share"))),
-        h("tbody", {}, rows.map((x) => h("tr", {}, h("td", {}, h("button", { type: "button", class: "qlink", title: "Only this " + f, onclick: () => addWord(fieldWord({ k: f, v: x.name })) }, x.name)),
+      ? h("div", { class: "scroll" }, h("table", { class: "qcounts" }, h("thead", {}, h("tr", {}, h("th", {}, "Value"), h("th", { class: "num" }, "Messages"), mcol ? h("th", { class: "num qc-measure" }, mcol) : null, h("th", { class: "num" }, "Share"))),
+        h("tbody", {}, rows.map((x) => h("tr", {}, h("td", {}, h("button", { type: "button", class: "qlink", title: "Only this " + f + ": " + x.name, onclick: () => addWord(fieldWord({ k: f, v: x.name })) }, x.name)),
           h("td", { class: "num" }, count(x.count)), mcol ? mcell(x) : null, h("td", { class: "num" }, total ? (x.count * 100 / total).toFixed(1) + "%" : "–"))))))
       : h("div", { class: "empty" }, "No message in this range has " + f + ".");
     const csv = () => [[f, "Messages", ...(mcol ? [mcol] : [])], ...rows.map((x) => [x.name, x.count, ...(mcol ? [kind === "distinct" ? x.distinct || 0 : x.sum || 0] : [])])];

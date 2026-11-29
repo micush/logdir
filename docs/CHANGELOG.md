@@ -1,5 +1,24 @@
 # Changelog
 
+## [v58] - 2026-11-29 — Logs: the columns keep their width
+
+### Fixed
+- **The Logs page's tables changed their column widths to fit whatever was on screen.** A new page, filter or refresh made the columns jump. The tables now use fixed layout with set widths:
+  - **Messages**: Time 8.5rem (13.5rem when the range shows the date), Severity 6.5rem, Host 12rem, Address 10rem, Program 10rem, Node 8rem. Message takes the rest.
+  - **Busiest hosts**, **Busiest programs** and **Values of**: the number columns have set widths and the name column takes the rest.
+- A longer host, address, program or node is cut with "…". The whole of it is in the tooltip, and clicking still filters by the whole value. Messages still wrap, and the field chips under a message are not cut.
+- The messages table keeps a minimum width of 64rem; a narrower window scrolls it sideways, as before.
+
+### Verified
+- gofmt, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0 go vet ./...` and `CGO_ENABLED=0 go test ./...`, builds for linux amd64, arm64, arm, 386 and riscv64, and `node --check` of every script.
+- **A real daemon with real PAM**, fed 60 short messages and 40 with a long host, a long program and a 250-character message. In Chromium (light and dark, 1400 and 1000 px wide), the column widths were measured:
+  - They were the same, to the pixel, for all messages, only the short ones and only the long ones. The two count tables did not change either.
+  - The long program name was cut with "…"; an `emerg` severity, a `warning` severity and the dated time fit their columns.
+  - Switching from 15 minutes to 7 days widened only Time, for the date, and that width then held.
+
+### Not verified
+- An IPv6 sender address. It is cut to the column, with the whole address in the tooltip; no IPv6 in the sandbox.
+
 ## [v57] - 2026-11-28 — Topology: node= in the Filter senders box
 
 ### Added

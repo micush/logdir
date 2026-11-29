@@ -911,6 +911,24 @@ dialog.cv-dialog .toolbar.nettool-bar { display: flex; justify-content: flex-end
 .sev-4 { color: var(--warn); }
 .sev-5, .sev-6, .sev-7 { color: var(--muted); }
 table.qlogs td { vertical-align: top; }
+/* fixed column widths, so the columns stay put whatever a page holds; a longer value is cut with … (the whole of it in the tooltip) */
+table.qlogs { table-layout: fixed; min-width: 64rem; }
+table.qlogs th.qc-time { width: 8.5rem; }
+table.qlogs.dated th.qc-time { width: 13.5rem; }
+table.qlogs th.qc-sev { width: 6.5rem; }
+table.qlogs th.qc-host { width: 12rem; }
+table.qlogs th.qc-addr { width: 10rem; }
+table.qlogs th.qc-prog { width: 10rem; }
+table.qlogs th.qc-node { width: 8rem; }
+table.qlogs td.qcut { overflow: hidden; text-overflow: ellipsis; }
+table.qlogs td.qcut .qlink { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.qlogs tr.qfrow td { white-space: normal; }
+table.qcounts { table-layout: fixed; }
+table.qcounts th.num { width: 6.5rem; }
+table.qcounts th.num:last-child { width: 5.5rem; }
+table.qcounts th.qc-measure { width: 9rem; }
+table.qcounts td:first-child { overflow: hidden; }
+table.qcounts td:first-child .qlink { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.qlogs .nowrap { white-space: nowrap; }
 .qmsg { font-family: var(--mono); font-size: .85em; white-space: pre-wrap; word-break: break-word; }
 .qlogbar { flex-wrap: wrap; }

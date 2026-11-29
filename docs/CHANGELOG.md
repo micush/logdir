@@ -1,5 +1,37 @@
 # Changelog
 
+## [v59] - 2026-11-29 — Logs through another node no longer breaks; no automatic reload, a ↻ button instead
+
+### Fixed
+- **The Logs page broke when it looked at another node (the Node picker), and its contents jumped around.** The page asks for its list as a stream of parts, one line per node that answers, each line the whole answer so far. Through another node, the relay (`/cluster/proxy`) holds the whole stream and passed back at most 8 MB, cut short without a word. With a long list with fields across many nodes, the parts together went past that.
+  - The browser got the complete lines up to the cut and then half a line. The half line turned the filter box red: "Unterminated string in JSON at position 8388608".
+  - The header stayed on the last complete line, "N of 8 nodes…", and N depended on where the cut fell. The next reload then showed a different number of nodes and messages.
+  - Now, through another node, the page asks for the answer in one piece (no `stream=1`). The relay waits for the end anyway, so the parts gained nothing there and cost many times the size. On the node's own view the page streams as before.
+  - The relay never hands back a cut answer. An answer over its limit is refused with a plain reason: "larger than 24 MB, too large to pass through another node".
+  - The limit is now 24 MB, up from 8 MB. That is what fits in the 33 MB the asking node reads back, after base64 (`maxRelayAnswer` in `proxy.go`).
+
+### Changed
+- **The Logs page no longer reloads every 15 seconds.** What it shows changes only when you change the search, press **↻**, or press Enter in the filter box. "Follow new messages" (Configure, off by default) still adds new messages every 2 seconds.
+- **↻ next to the range and severity menus** runs the same search again: same range, severity, filter and page. It is drawn like the bookmark and save icons.
+- Help: the Logs topic and the Follow setting describe this. Wording that mentioned the 15-second refresh is gone.
+
+### Verified
+- gofmt, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0 go vet ./...` and `CGO_ENABLED=0 go test ./...`, builds for linux amd64, arm64, arm, 386 and riscv64, and `node --check` of every script.
+- New test, `TestProxyRefusesAnAnswerTooLargeToRelay`:
+  - An answer of exactly 24 MB is relayed whole; one byte more is refused with the reason.
+  - A full 24 MB relayed answer fits what `cluster.Call` reads.
+- **Two real nodes joined into a cluster, with real PAM.** Node 2 got 1,200 messages of 120 key=value fields each. Node 1's GUI had the Node picker on node 2:
+  - **v58 reproduced the report**: the box turned red with "Unterminated string in JSON at position 8388608", and no rows. On the next reload two lines happened to fit at 6.7 MB, so it flip-flopped as in the recording.
+  - **This version**: one line of 6.65 MB, 25 rows, no error, in Chromium light and dark.
+  - Then 1,000 more messages of 380 fields each were added. The 13.3 MB answer now came through whole; v58 would have cut it even in one piece.
+- The node's own view still streams: `/api/logs/search?…&stream=1` gave two parts, the first with a node pending and the last done, and the page drew them.
+- **The reload**, counted in Chromium (light and dark):
+  - With the page open and left alone for 40 s, no searches ran, on the node's own view or through another node. Enter in the filter box ran one.
+  - ↻ ran one search and kept the chosen severity. Its tooltip and look were checked, hover included.
+
+### Not verified
+- A cluster of eight nodes as in the recording. The cause and the fix do not depend on the number of nodes, only on the size of what is relayed.
+
 ## [v58] - 2026-11-29 — Logs: the columns keep their width
 
 ### Fixed

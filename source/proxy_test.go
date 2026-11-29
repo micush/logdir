@@ -84,3 +84,39 @@ func TestProxyAcceptsRawUploads(t *testing.T) {
 		t.Fatalf("raw upload refused for its content type: %s", r.raw)
 	}
 }
+
+// An answer larger than the relay can carry is refused with a plain reason, never handed back cut short (a cut stream of parts
+// used to reach the Logs page as half a JSON line).
+func TestProxyRefusesAnAnswerTooLargeToRelay(t *testing.T) {
+	e := newWebEnv(t)
+	size := 0
+	e.mg.webH = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "application/x-ndjson")
+		rw.Write(bytes.Repeat([]byte("x"), size))
+	})
+	call := func() core.ProxyResp {
+		b, _ := json.Marshal(core.ProxyReq{User: "alice", Method: "GET", Path: "/api/logs/search?stream=1"})
+		rw := httptest.NewRecorder()
+		e.mg.peerProxy(rw, httptest.NewRequest("POST", "/cluster/proxy", bytes.NewReader(b)).WithContext(context.Background()),
+			cluster.ClusterPeer{Addr: "10.0.0.7:53852"}, b)
+		var pr core.ProxyResp
+		if err := json.Unmarshal(rw.Body.Bytes(), &pr); err != nil {
+			t.Fatal(err)
+		}
+		return pr
+	}
+	size = maxRelayAnswer
+	if pr := call(); pr.Status != 200 || len(pr.Body) != maxRelayAnswer {
+		t.Fatalf("at the limit: %d, %d bytes", pr.Status, len(pr.Body))
+	}
+	size = maxRelayAnswer + 1
+	pr := call()
+	if pr.Status != http.StatusBadGateway || !bytes.Contains(pr.Body, []byte("larger than 24 MB")) || pr.CT != "application/json" {
+		t.Fatalf("over the limit: %d %s %.80s", pr.Status, pr.CT, pr.Body)
+	}
+	// what the asking node reads back (base64 in JSON) fits what cluster.Call accepts
+	b, _ := json.Marshal(core.ProxyResp{Status: 200, Body: bytes.Repeat([]byte("x"), maxRelayAnswer)})
+	if len(b) > core.MaxUploadBytes+1<<20 {
+		t.Fatalf("a full relayed answer is %d bytes, more than cluster.Call reads", len(b))
+	}
+}

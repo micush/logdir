@@ -980,6 +980,7 @@ tr.qfrow td { padding-top: 0; border-top: 0; }
 .qsave:hover { color: var(--text); }
 .qsave:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 .qsave-ico { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
+.qsave-ico.qagain { stroke-linecap: round; width: 1.3rem; height: 1.3rem; }
 /* Logs ▸ Messages header: one line; the filter box shrinks first, and only a narrow window lets it wrap */
 .card > header.qmsgbar { flex-wrap: nowrap; }
 .qmsgbar > * { white-space: nowrap; }

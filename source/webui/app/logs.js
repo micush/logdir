@@ -4,8 +4,11 @@
 // apiStream: a GET whose answer comes in parts (…&stream=1, application/x-ndjson: one JSON line per part, each the whole answer so far,
 // the last with "done": true).  onPart(line) is called for each; a daemon that answers in one piece (an older node, a proxy that
 // waits for the end) gives one call.  Errors as api(); signal drops it.
+// Through another node (the Node picker on a node other than this one) the answer is asked for in one piece: the relay waits for the
+// end anyway, and the parts together (each the whole answer so far) can be many times the size of the answer.
 async function apiStream(path, signal, onPart) {
-  const res = await fetch(route(path + (path.includes("?") ? "&" : "?") + "stream=1"), { method: "GET", credentials: "same-origin", signal });
+  const direct = !route(path).startsWith("/api/proxy");
+  const res = await fetch(route(direct ? path + (path.includes("?") ? "&" : "?") + "stream=1" : path), { method: "GET", credentials: "same-origin", signal });
   if (res.status === 401) { stopAllTimers(); state.session = null; showLogin(); throw new Error("unauthenticated"); }
   if (!res.ok || !/ndjson/.test(res.headers.get("Content-Type") || "") || !res.body) {
     let data = null;
@@ -44,7 +47,7 @@ VIEWS.logs = (() => {
   const RANGES = [["15m", "15 Min"], ["1h", "1 Hour"], ["6h", "6 Hours"], ["1d", "1 Day"], ["7d", "7 Days"], ["30d", "30 Days"], ["all", "All"]];
   const SEVS = [["", "Any severity"], ["crit", "Critical or worse"], ["err", "Error or worse"], ["warning", "Warning or worse"], ["warning=", "Warning only"], ["notice", "Notice or worse"], ["info", "Info or worse"],
     ["warning-", "Warning or less severe"], ["notice-", "Notice or less severe"], ["info-", "Info and debug"], ["debug=", "Debug only"]];
-  const REFRESH_MS = 15000, FOLLOW_MS = 2000, FOLLOW_KEEP = 2000;
+  const FOLLOW_MS = 2000, FOLLOW_KEEP = 2000;
   // what the page keeps when it is left and come back to
   const kept = { range: "15m", severity: "", host: "", program: "", source: "", node: "", q: "", page: 0, size: 25, field: "", measure: "", over: false };
   const opened = new Set();   // messages whose fields are shown (by time, sender and text)
@@ -99,7 +102,7 @@ VIEWS.logs = (() => {
   }
   const fresh = (...boxes) => { for (const b of boxes) { b.classList.remove("qstale"); b.removeAttribute("aria-busy"); } };
   let saved = [], valSer = null;   // the saved searches; the values card's lines over time ({ field, names, pts, cols })
-  let lastAt = 0, seq = 0, inflight = null, inflightKey = "", senders = [], stats = null, res = null, msgs = [], following = false, followAt = 0, followBusy = false, lastW = 0;
+  let seq = 0, inflight = null, inflightKey = "", senders = [], stats = null, res = null, msgs = [], following = false, followAt = 0, followBusy = false, lastW = 0;
 
   const params = (extra) => {
     const p = new URLSearchParams({ range: kept.range });
@@ -534,7 +537,6 @@ VIEWS.logs = (() => {
       if (my !== seq) return;
       await loadValues(my, ctl.signal);
       if (my !== seq) return;
-      lastAt = Date.now();
     } catch (e) {
       if (e.message === "unauthenticated" || e.name === "AbortError") return;
       setBad(e.message);
@@ -594,16 +596,21 @@ VIEWS.logs = (() => {
       busyText = h("span", {});
       busyEl = h("span", { class: "qbusy", role: "status", hidden: true }, h("span", { class: "qspin", "aria-hidden": "true" }), busyText,
         h("button", { type: "button", class: "qstop", title: "Stop this search; what was shown before stays", "aria-label": "Stop search", onclick: stop }, "✕"));
-      const bar = h("div", { class: "toolbar qbar qlogbar" }, rangeSel, sevSel, busyEl);
+      // a circular arrow: the same search again, for the newest (the page does not reload by itself)
+      const again = sv("svg", { class: "qsave-ico qagain", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" },
+        sv("path", { d: "M13.5 8a5.5 5.5 0 1 1-1.6-3.9" }), sv("path", { d: "M12.2 1.6v2.9h-2.9" }));
+      const refreshBtn = h("button", { type: "button", class: "qsave qrefresh", title: "Search again for the newest", "aria-label": "Refresh", onclick: () => load() }, again);
+      const bar = h("div", { class: "toolbar qbar qlogbar" }, rangeSel, sevSel, refreshBtn, busyEl);
       main.append(bar, tiles, h("div", { class: "hosttables flowwide" }, chartBox, msgBox, hostBox, valBox));
       drawSaved();
       drawMessages();   // so the filter box is there even when the first report fails
       load();
       loadSaved();
     },
+    // No reload on a timer: what is shown changes only when you change the search, press ↻ or Enter in the filter box (or, with
+    // Configure ▸ Settings ▸ Log collector ▸ Follow new messages on, as new messages arrive).
     async poll() {
-      if (following) { if (Date.now() - followAt >= FOLLOW_MS) await followStep(); return; }
-      if (Date.now() - lastAt >= REFRESH_MS && document.activeElement !== qIn && !inflight) await load(true);   // never on top of one still running
+      if (following && Date.now() - followAt >= FOLLOW_MS) await followStep();
     },
     leave() { if (inflight) inflight.abort(); inflight = null; busyEnd(); closeSavedMenu(false); },
   };

@@ -1,5 +1,10 @@
 # Changelog
 
+## [v65] - 2026-11-30 — Re-release of v64
+
+### Changed
+- No code changes from v64. Only the version number is new, so a cluster on v64 can try the new update fetch: the nodes fetch v65 from each other in pieces, in the background (Update ▸ Nodes shows "fetching v65 N%").
+
 ## [v64] - 2026-11-30 — Updates fetched in pieces; the Messages header holds still
 
 ### Changed

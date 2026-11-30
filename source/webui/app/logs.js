@@ -325,9 +325,9 @@ VIEWS.logs = (() => {
     const sizeSel = h("select", { "aria-label": "Messages per page", title: "Messages per page", onchange: (e) => { kept.size = Number(e.target.value); kept.page = 0; drawMessages(); } },
       [25, 50, 100, 250, 500].map((n) => h("option", { value: String(n) }, String(n))));   // just the number: the header must stay on one line
     sizeSel.value = String(kept.size);
-    const pager = h("span", { class: "policy-pager" }, mkBtn("«", "First page", kept.page === 0, 0), mkBtn("‹", "Previous page", kept.page === 0, kept.page - 1), pageIn, h("span", { class: "muted" }, "of " + pageCount),
+    const pager = h("span", { class: "policy-pager" }, mkBtn("«", "First page", kept.page === 0, 0), mkBtn("‹", "Previous page", kept.page === 0, kept.page - 1), pageIn, h("span", { class: "muted qmb-of" }, "of " + pageCount),
       mkBtn("›", "Next page", kept.page >= pageCount - 1, kept.page + 1), mkBtn("»", "Last page", kept.page >= pageCount - 1, pageCount - 1));
-    pager.hidden = pageCount < 2;
+    pager.classList.toggle("qinvis", pageCount < 2);   // kept in place (not removed), so nothing beside it moves
     const body = list.length
       ? h("div", { class: "scroll" }, h("table", { class: "qlogs" + (showTime() ? " dated" : "") },   // fixed widths: the columns do not move from page to page
         h("thead", {}, h("tr", {}, [["Time", "qc-time"], ["Severity", "qc-sev"], ["Host", "qc-host"], ["Address", "qc-addr"], ["Program", "qc-prog"], ["Message", "qc-msg"], multi ? ["Node", "qc-node"] : null].filter((x) => x != null).map(([x, c]) => h("th", { class: c }, x)))),
@@ -342,10 +342,16 @@ VIEWS.logs = (() => {
       ? h("span", { class: "muted small", role: "status", title: "Still waiting for " + pending.join(", ") }, " " + ((r.nodes || 1) - pending.length) + " of " + (r.nodes || 1) + " nodes…")
       : multi && times.length ? h("span", { class: "muted small", title: times.map((x) => x.node + ": " + count(x.ms) + " ms").join("\n") }, " " + r.nodes + " nodes") : null;
     const csv = () => [["Time (UTC)", "Severity", "Facility", "Host", "Program", "PID", "Message", "Sender", "Sender DNS name", "Via", "Node"], ...all.map((m) => [m.time, m.severity, m.facility, m.host || "", m.program || "", m.pid || "", m.message, m.source || "", m.source_name || "", m.via || "", m.node || ""])];
-    // one line: the filter box gives up width first (22rem down to 9rem), so the count, pages, page size and CSV stay beside it
-    clear(msgBox).append(h("div", { class: "card" }, h("header", { class: "bar qmsgbar" }, h("h2", {}, tc(following ? "Messages (following)" : "Messages")), nodeErr, nodeSt, note, h("span", { class: "grow" }),
-      h("span", { class: "qfiltbox" }, qIn), savedBtn, saveBtn, h("span", { class: "grow" }),
-      h("span", { class: "muted small" }, (all.length ? count(from + 1) + "–" + count(from + list.length) + " of " : "") + count(all.length) + (r.truncated && !following ? " newest" : "")), pager, all.length ? sizeSel : null, all.length ? csvButton("Log messages", csv) : null), h("div", { class: "body flush" }, body)));
+    // one line in three fixed zones, so nothing moves as the numbers change: the title and the nodes' state on the left (cut short
+    // when long), the filter box with the bookmark and the disk in the middle, the count, pages, page size and CSV pinned right (the
+    // count right-aligned in a fixed width; what does not apply is hidden in place, not removed)
+    const vis = (el, on) => { if (!on) el.classList.add("qinvis"); return el; };
+    clear(msgBox).append(h("div", { class: "card" }, h("header", { class: "bar qmsgbar" },
+      h("span", { class: "qmb-left" }, h("h2", {}, tc(following ? "Messages (following)" : "Messages")), nodeErr, nodeSt, note),
+      h("span", { class: "qmb-mid" }, h("span", { class: "qfiltbox" }, qIn), savedBtn, saveBtn),
+      h("span", { class: "qmb-right" },
+        h("span", { class: "muted small qmb-count" }, (all.length ? count(from + 1) + "–" + count(from + list.length) + " of " : "") + count(all.length) + (r.truncated && !following ? " newest" : "")),
+        pager, vis(sizeSel, all.length), vis(csvButton("Log messages", csv), all.length))), h("div", { class: "body flush" }, body)));
     if (typingNow) { qIn.focus(); try { qIn.setSelectionRange(at0, at1); } catch (_) { /* not a text box */ } }
   }
   function drawTiles() {

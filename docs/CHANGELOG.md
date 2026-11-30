@@ -1,5 +1,30 @@
 # Changelog
 
+## [v64] - 2026-11-30 — Updates fetched in pieces; the Messages header holds still
+
+### Changed
+- **A new release reaches every node over a lossy link** (`srcfetch.go`). A node that took the new source from another one asked for the whole archive in one request, with 60 s (and only 40 s of its update turn) to get it. A link that drops packets cut or stalled that one transfer, the node marked the version as failed, and the cluster held the rolling update. Now:
+  - A node starts fetching a newer release as soon as another node offers it, in the background, without waiting for its turn. By its turn the release is usually already there.
+  - It fetches the archive in 256 KB pieces (`POST /cluster/source/chunk`). Each piece has 30 s and 4 tries. A round that gives up is tried again after 5 s, then up to 1 min, from where it stopped: what has arrived is kept in a part file in the state directory (`update/fetch/`), so nothing is fetched twice, even after a restart.
+  - Any node that has the same release can serve the next pieces (the archive's SHA-256 is the same on all of them, `GET /cluster/source/info`), so a bad link to one node is worked around.
+  - The whole archive is checked against its SHA-256 before it is staged.
+  - When its turn comes and the release is not all there yet, the node waits ("fetching vN from the other nodes") instead of failing, and the nodes after it do not wait for a node that is still fetching.
+  - Update ▸ Nodes and `--update-status` show "fetching vN 42%" (and "trying again: …" after a failed round).
+  - From a node older than this one (no pieces), it still takes the whole archive, now with 5 minutes.
+- **The Messages header holds still.** The filter box sat between two spacers and the pages were removed when there was one page, so the box, the bookmark, the disk and the page buttons moved whenever the title ("Messages (following)"), the nodes' state, the count ("1–25 of 1,000 newest") or the number of pages changed. The header now has three zones: the title and nodes' state on the left (cut short when long), the filter box with the bookmark and disk in the middle, the count, pages, page size and CSV on the right with fixed widths. The pages, page size and CSV are hidden in place when they do not apply, not removed. A narrow window puts the title on its own row.
+- **Right-click ▸ Traceroute:** the **Close** button stays inside the popup in a short window. The hops table scrolls instead, and Close has the focus when the popup opens, so Esc or Enter closes it.
+
+### Verified
+- Tests (`fetch_test.go`) through a proxy that cuts connections: the old whole pull fails where the pieces get through; a link that cuts most connections still delivers the release byte for byte; a stopped fetch resumes where it stopped; a wrong SHA-256 is refused; a dead node is skipped for the next one; a node older than this one is fetched from whole; the background fetch starts by itself and the rolling order does not wait for a node that is fetching.
+  logdir keeps its peer connections open between requests, so the test cuts every connection somewhere (with flowdir's model, one uncut connection carried the whole fetch). A cut connection is dropped and the next piece dials again.
+- The Messages header in headless Chromium at 900 to 1700 px with four states (8 nodes and ⓘ; following, 3 of 8 nodes, one page; 2 nodes did not answer, no messages; 976–1,000 of 1,000 newest, 400 pages): the filter box, bookmark, page buttons and page size are at the same place in all four, and nothing overlaps.
+- `gofmt`, `go vet ./...`, `go test -race ./...`, `node --check` of every script.
+
+### Not verified
+- A real lossy WAN link. The test machine has no `tc netem`, and on loopback even 15% packet loss (dropped with iptables) did not break the old whole-archive transfer, so the live run could not show the old failure. The proxy tests above do: they cut connections the way a lossy link does, and the old transfer fails there while the pieces get through.
+- The nodes running v63 and older still use the whole-archive pull when they fetch from each other. The pieces start helping from the update *after* this one (a v64 node fetching v65). This update itself still goes out the old way to the nodes that fetch it from others: if a node fails it, `--update` on that node with the archive gets it there.
+
+
 ## [v63] - 2026-11-30 — The Traceroute popup fits
 
 ### Changed

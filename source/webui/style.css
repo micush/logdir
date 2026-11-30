@@ -899,7 +899,15 @@ table.policy.rows.t-devices th:nth-child(8) { width: 8rem; } table.policy.rows.t
 dialog.cv-dialog.nettool { overflow: visible; }
 .nettool-out { max-height: 50vh; overflow: auto; margin: 0; padding: .6rem .8rem; background: var(--surface-2); border-radius: 6px; white-space: pre-wrap; }
 dialog.cv-dialog.nettool-wide { width: min(58rem, calc(100vw - 2rem)); }
+/* the popup is a column as tall as the window allows: the title, "Raw output" and Close keep their place and the hops scroll between
+   them (with the popup's own overflow visible, a long trace in a short window pushed Close out of the bottom of the box) */
+dialog.cv-dialog.nettool[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog.cv-dialog.nettool[open] > * { flex: none; min-height: 0; }
+dialog.cv-dialog.nettool[open] > .nettool-hops-wrap { flex: 0 1 auto; min-height: 6rem; overflow: auto; }
+dialog.cv-dialog.nettool[open] > .nettool-out, dialog.cv-dialog.nettool[open] > .nettool-raw[open] { flex: 0 1 auto; overflow: auto; }
 .nettool-hops-wrap { overflow-x: auto; }
+.nettool-hops-wrap:empty { min-height: 0 !important; }
+table.nettool-hops thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 table.nettool-hops { width: 100%; table-layout: auto; margin-bottom: .6rem; }
 table.nettool-hops th, table.nettool-hops td { white-space: nowrap; vertical-align: top; }
 table.nettool-hops td.hop { white-space: normal; overflow-wrap: anywhere; min-width: 14rem; }
@@ -983,13 +991,31 @@ tr.qfrow td { padding-top: 0; border-top: 0; }
 .qsave:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
 .qsave-ico { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
 .qsave-ico.qagain { stroke-linecap: round; width: 1.3rem; height: 1.3rem; }
-/* Logs ▸ Messages header: one line; the filter box shrinks first, and only a narrow window lets it wrap */
-.card > header.qmsgbar { flex-wrap: nowrap; }
-.qmsgbar > * { white-space: nowrap; }
-.qmsgbar .qfiltbox { flex: 0 1 22rem; min-width: 9rem; }
+/* Logs ▸ Messages header: three zones, so nothing moves as the counts change. The middle (the filter box and its buttons) and the
+   right (count, pages, page size, CSV) have fixed widths: the count has a fixed width, and what does not apply is hidden in place.
+   The left (title, nodes) takes what is left and cuts its text short. A narrow window stacks them. */
+.card > header.qmsgbar { display: grid; grid-template-columns: minmax(10.5rem, 1fr) minmax(12rem, 24rem) auto; column-gap: 1.25rem; }
+.qmsgbar > span { display: flex; align-items: center; gap: .5rem; min-width: 0; white-space: nowrap; }
+.qmsgbar .qmb-left { overflow: hidden; }
+.qmsgbar .qmb-left > * { flex: none; }
+.qmsgbar .qmb-left > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.qmsgbar .qmb-mid { gap: 0; }
+.qmsgbar .qfiltbox { flex: 1 1 auto; min-width: 0; }   /* the middle track's width, less the two buttons */
 .qmsgbar .qfiltbox .qlogq { width: 100%; flex: 1 1 auto; min-width: 0; }
+.qmsgbar .qmb-mid .qsave { margin-left: .2rem; }
 .qmsgbar .qsave + .qsave { margin-left: -.15rem; }
-@media (max-width: 1085px) { .card > header.qmsgbar { flex-wrap: wrap; } }
+.qmsgbar .qmb-right { justify-content: flex-end; min-width: max-content; }
+.qmsgbar .qmb-right > * { flex: none; }   /* fixed widths: the zone is as wide as all of it, every time */
+.qmsgbar .qmb-count { display: inline-block; width: 12.5rem; overflow: hidden; text-overflow: ellipsis; text-align: right; font-variant-numeric: tabular-nums; }
+.qmsgbar .qmb-of { display: inline-block; min-width: 3.6rem; font-variant-numeric: tabular-nums; }
+.qinvis { visibility: hidden; }
+@media (max-width: 1240px) { .qmsgbar .qmb-count { width: 10.5rem; } }
+@media (max-width: 1085px) {
+  .card > header.qmsgbar { display: flex; flex-wrap: wrap; row-gap: .5rem; }
+  .qmsgbar .qmb-left { flex: 1 0 100%; }   /* the title on its own row, so the filter box under it starts at the same place */
+  .qmsgbar .qmb-mid { flex: 0 1 22rem; }
+  .qmsgbar .qmb-right { margin-left: auto; }
+}
 .qsave.cur .qmark { fill: currentColor; }
 .qsave[aria-expanded="true"] { color: var(--text); }
 .qsaved-menu { max-width: 26rem; max-height: 60vh; overflow-y: auto; }

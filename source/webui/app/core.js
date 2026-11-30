@@ -916,7 +916,7 @@ function netToolDialog(kind, target) {
   })();
   const d = dialog(netToolTitles[kind] + " " + target, (close) => {
     const end = () => { stop = true; clearTimeout(timer); close(); };
-    return [hops, kind === "trace" ? raw : out, h("div", { class: "toolbar nettool-bar" }, h("button", { class: "btn", type: "button", onclick: end }, "Close"))];
+    return [hops, kind === "trace" ? raw : out, h("div", { class: "toolbar nettool-bar" }, h("button", { class: "btn", type: "button", autofocus: true, onclick: end }, "Close"))];
   });
   d.classList.add("nettool");
   if (kind === "trace") d.classList.add("nettool-wide");   // the output box scrolls by itself (style.css), so the popup itself keeps no room for a scrollbar

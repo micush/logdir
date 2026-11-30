@@ -1,5 +1,14 @@
 # Changelog
 
+## [v63] - 2026-11-30 — The Traceroute popup fits
+
+### Changed
+- **Right-click ▸ Traceroute:** the hops have their own table (the name, then the address under it) in a wider popup, and the table scrolls sideways in a narrow window. It used the Flows-style table, whose fixed columns were at least 62rem wide in a 34rem popup: long hop names ran over Loss and Sent, and Last to Worst were cut off. The mtr text that repeated the hops folds away under "Raw output".
+
+### Verified
+- `node --check` of every script, `go build`, `go vet ./...` and `go test -count=1 ./...`.
+- The popup in headless Chromium, light and dark, with 12 hops and long names: the table fits at 1280 px, no hop name reaches the Loss column, it scrolls at 700 px; Ping is unchanged.
+
 ## [v62] - 2026-11-30 — MCP: `get_host_stats`, every node's CPU, memory and disks
 
 ### Added

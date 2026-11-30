@@ -871,12 +871,20 @@ const whoisRows = (w) => [["Name", w.name], ["IPv4", w.ipv4], ["IPv6", w.ipv6], 
 function netToolDialog(kind, target) {
   let stop = false, timer = 0;
   const out = h("pre", { class: "mono nettool-out" }, "running...");
-  const hops = h("div", {});
+  const hops = h("div", { class: "nettool-hops-wrap" });
+  // once there is a hop table, the program's own text (the same hops, wrapped to the popup's width) folds away under "Raw output"
+  const raw = h("details", { class: "nettool-raw" }, h("summary", {}, "Raw output"));
   const say = (t) => { out.textContent = t; };
-  const hopTable = (list) => clear(hops).append(...(list && list.length ? [h("table", { class: "qflows" },
-    h("thead", {}, h("tr", {}, ["#", "Hop", "Loss", "Sent", "Last", "Avg", "Best", "Worst"].map((x, i) => h("th", { class: i > 1 ? "num" : "" }, x)))),
-    h("tbody", {}, list.map((p, i) => h("tr", {}, h("td", {}, String(i + 1)), h("td", { class: "mono" }, p.name ? p.name + " " : "", h("span", { class: p.name ? "muted small" : "" }, p.addr || "???")),
-      h("td", { class: "num" }, (p.loss || 0).toFixed(0) + "%"), h("td", { class: "num" }, String(p.sent)), ...[p.last, p.avg, p.best, p.worst].map((v) => h("td", { class: "num" }, (v || 0).toFixed(1)))))))] : []));
+  // its own table, not the Flows one (fixed columns at least 62rem wide: a long hop name ran over Loss and Sent, and the last
+  // columns were past the popup's edge).  The name and the address are two lines of the Hop cell.
+  const hopTable = (list) => {
+    clear(hops).append(...(list && list.length ? [h("table", { class: "nettool-hops" },
+      h("thead", {}, h("tr", {}, ["#", "Hop", "Loss", "Sent", "Last", "Avg", "Best", "Worst"].map((x, i) => h("th", { class: i === 1 ? "" : "num" }, x)))),
+      h("tbody", {}, list.map((p, i) => h("tr", {}, h("td", { class: "num muted" }, String(i + 1)),
+        h("td", { class: "hop", title: p.name ? p.name + " " + (p.addr || "") : p.addr || "" }, p.name ? h("div", { class: "mono" }, p.name) : null, h("div", { class: "mono" + (p.name ? " muted small" : "") }, p.addr || "???")),
+        h("td", { class: "num" + ((p.loss || 0) > 0 ? " warn" : "") }, (p.loss || 0).toFixed(0) + "%"), h("td", { class: "num" }, String(p.sent)), ...[p.last, p.avg, p.best, p.worst].map((v) => h("td", { class: "num" }, (v || 0).toFixed(1)))))))] : []));
+    if (list && list.length && out.parentNode !== raw) raw.append(out);
+  };
   const poll = async (getPath, startBody, startPath) => {
     try {
       let j = (await api("POST", startPath, startBody)).data;
@@ -908,9 +916,10 @@ function netToolDialog(kind, target) {
   })();
   const d = dialog(netToolTitles[kind] + " " + target, (close) => {
     const end = () => { stop = true; clearTimeout(timer); close(); };
-    return [hops, out, h("div", { class: "toolbar nettool-bar" }, h("button", { class: "btn", type: "button", onclick: end }, "Close"))];
+    return [hops, kind === "trace" ? raw : out, h("div", { class: "toolbar nettool-bar" }, h("button", { class: "btn", type: "button", onclick: end }, "Close"))];
   });
-  d.classList.add("nettool");   // the output box scrolls by itself (style.css), so the popup itself keeps no room for a scrollbar
+  d.classList.add("nettool");
+  if (kind === "trace") d.classList.add("nettool-wide");   // the output box scrolls by itself (style.css), so the popup itself keeps no room for a scrollbar
   d.addEventListener("close", () => { stop = true; clearTimeout(timer); });
 }
 // the menu entries for one host; a list of addresses (a conversation) gets a submenu per address

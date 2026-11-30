@@ -898,6 +898,13 @@ table.policy.rows.t-devices th:nth-child(8) { width: 8rem; } table.policy.rows.t
 /* the Ping / Traceroute / Scan / Lookup / Whois popups (a style attribute would be refused by the page's CSP) */
 dialog.cv-dialog.nettool { overflow: visible; }
 .nettool-out { max-height: 50vh; overflow: auto; margin: 0; padding: .6rem .8rem; background: var(--surface-2); border-radius: 6px; white-space: pre-wrap; }
+dialog.cv-dialog.nettool-wide { width: min(58rem, calc(100vw - 2rem)); }
+.nettool-hops-wrap { overflow-x: auto; }
+table.nettool-hops { width: 100%; table-layout: auto; margin-bottom: .6rem; }
+table.nettool-hops th, table.nettool-hops td { white-space: nowrap; vertical-align: top; }
+table.nettool-hops td.hop { white-space: normal; overflow-wrap: anywhere; min-width: 14rem; }
+table.nettool-hops td.warn { color: var(--warn, #e0a030); }
+.nettool-raw summary { cursor: pointer; color: var(--muted); margin-bottom: .4rem; }
 dialog.cv-dialog .toolbar.nettool-bar { display: flex; justify-content: flex-end; position: static; padding: 0; margin: 1rem 0 0; }
 
 /* Logs page */

@@ -1,5 +1,16 @@
 # Changelog
 
+## [v67] - 2026-11-30 — Searches over lossy links: a lost answer asked for again, big answers gzipped
+
+### Changed
+- **A node's answer lost on a bad link is asked for once more** (`CallRetry`). A search or report asks every node and waits for each; on a lossy link a connection was sometimes reset, cut short or lost in its handshake, and that node was left out ("N of M nodes did not answer") though it was fine. Now, when that happens before half the node's time is used, the question is asked again once, after a 250 ms pause, with the time that is left. The questions only read, so asking twice does no harm. An answer from the node, even a refusal, is not asked again, nor is a call that failed late (slow, not lost): there would be no time for it.
+- **Big answers between nodes go gzipped** (`writeLogReply`, as FlowDirector's since its v67). A node's answer of over 32 KB (a search of up to 1,000 messages is often several hundred KB of JSON) is compressed when the asking node takes gzip, which Go's client asks for and unpacks by itself, older nodes included. Log text compresses to a fraction, so far fewer packets cross the link: fewer to lose and send again on a lossy one, and less time on a slow one. An older node asking gets the same answer, unpacked.
+
+### Verified
+- `TestCallRetryOnALostConnection`: through a link that drops the first connection, `Call` fails and `CallRetry` gets the answer; a refusal from the peer is not asked again; a call with too little time left is not asked again.
+- `TestLogReplyGzip`: a 1,000-message answer is gzipped to under a quarter and decodes to the same JSON; a small one, or one to an asker that does not take gzip, goes as it is. `TestSearchWithAGzippedReply`: a two-node search whose other answer is gzipped comes back whole (1,000 messages, no node errors).
+- `gofmt`, `go vet ./...`, `go test -race ./...`, `node --check` of every script; the archive extracts and builds with the updater's own command.
+
 ## [v66] - 2026-11-30 — The other nodes no longer show as down right after an update
 
 ### Changed

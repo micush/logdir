@@ -1,6 +1,7 @@
 package logs
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -64,10 +65,27 @@ func handleLogQuery(rw http.ResponseWriter, r *http.Request, caller cluster.Clus
 		core.JsonError(rw, http.StatusBadRequest, "bad op or query")
 		return
 	}
+	writeLogReply(rw, r, rep)
+}
+
+// writeLogReply sends a reply to a cluster question, compressed when it is big and the asker takes gzip (Go's client asks for it by
+// itself and unpacks it, older nodes included).  Up to 1,000 messages of JSON compress to a fraction: fewer packets on the link,
+// so fewer to lose and resend on a lossy one (as FlowDirector's replies, since its v67).
+func writeLogReply(rw http.ResponseWriter, r *http.Request, rep ldQueryReply) {
 	b, _ := json.Marshal(rep)
 	rw.Header().Set("Content-Type", "application/json")
-	rw.Write(b)
+	if len(b) < ldGzipMin || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		rw.Write(b)
+		return
+	}
+	rw.Header().Set("Content-Encoding", "gzip")
+	zw, _ := gzip.NewWriterLevel(rw, gzip.BestSpeed)
+	zw.Write(b)
+	zw.Close()
 }
+
+// ldGzipMin: a smaller reply goes as it is (compressing it costs more than it saves).
+const ldGzipMin = 32 << 10
 
 // local answers a question from this node's own data.
 func (s *LdService) local(ctx context.Context, m ldQueryMsg) (ldQueryReply, bool) {
@@ -239,7 +257,7 @@ func (s *LdService) fanEach(ctx context.Context, m ldQueryMsg, part func(ldFanSt
 			cctx, cancel := context.WithTimeout(ctx, to)
 			defer cancel()
 			var r ldQueryReply
-			err := s.Cl.Call(cctx, p, "POST", "/cluster/log/query", m, &r, to)
+			err := s.Cl.CallRetry(cctx, p, "POST", "/cluster/log/query", m, &r, to) // asked once more when the link drops it early
 			got(p.Addr, start, &r, err)
 		}(p)
 	}

@@ -154,10 +154,10 @@ func TestMCPResultLimitSetting(t *testing.T) {
 	}
 }
 
-// mcpClusterGone are the tools an MCP caller no longer has: anything about logdir's own cluster, configuration, alerts, schedules,
-// updates or host, and the raw route of the GUI's API.  What is left is the devices, the device list and status, the cluster
-// status (list_nodes, get_topology) and the network tools.
-var mcpClusterGone = []string{"get_gateways", "get_alerts", "get_lldp", "get_host_stats", "get_schedule", "get_updates", "get_node_status", "get_config", "list_api", "api_get", "get_log"}
+// mcpClusterGone are the tools an MCP caller no longer has: anything about logdir's own cluster configuration, alerts, schedules
+// or updates, and the raw route of the GUI's API.  What is left is the log tools, the cluster status (list_nodes, get_topology)
+// and the nodes' host statistics (get_host_stats, back in v62).
+var mcpClusterGone = []string{"get_gateways", "get_alerts", "get_lldp", "get_schedule", "get_updates", "get_node_status", "get_config", "list_api", "api_get", "get_log"}
 
 // requireGateTools checks that the tool list has the device and status tools and none of mcpClusterGone, that each of those
 // answers "unknown tool", and that a node cannot be picked.
@@ -165,7 +165,7 @@ func requireGateTools(t *testing.T, post func(string, ...string) (int, map[strin
 	t.Helper()
 	_, m := post(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`, hdr...)
 	have := toolNames(t, m)
-	for _, want := range []string{"list_nodes", "get_topology", "logs_search", "logs_stats", "logs_senders", "logs_status", "logs_shipping"} {
+	for _, want := range []string{"list_nodes", "get_topology", "logs_search", "logs_stats", "logs_senders", "logs_status", "logs_shipping", "get_host_stats"} {
 		if !core.ContainsStr(have, want) {
 			t.Errorf("%s is not offered: %v", want, have)
 		}
@@ -179,12 +179,12 @@ func requireGateTools(t *testing.T, post func(string, ...string) (int, map[strin
 		}
 	}
 	for _, name := range have {
-		if strings.HasPrefix(name, "logs_") || name == "list_nodes" || name == "get_topology" {
+		if strings.HasPrefix(name, "logs_") || name == "list_nodes" || name == "get_topology" || name == "get_host_stats" {
 			continue
 		}
 		t.Errorf("unexpected tool %s", name)
 	}
-	for _, name := range []string{"list_nodes", "get_topology", "logs_status"} {
+	for _, name := range []string{"list_nodes", "get_topology", "logs_status", "get_host_stats"} {
 		_, m := post(mcpCall(name, `{"node":"other","target":"all"}`), hdr...)
 		if txt, isErr := toolResult(t, m); !isErr || !strings.Contains(txt, "no node argument") {
 			t.Errorf("%s with a node: %v %s", name, isErr, txt)
@@ -279,5 +279,76 @@ func TestMCPLogTools(t *testing.T) {
 	_, m := post(mcpCall("logs_search", `{"severity":"bogus"}`))
 	if txt, isErr := toolResult(t, m); !isErr || !strings.Contains(txt, "not one of") {
 		t.Errorf("bad severity: %v %s", isErr, txt)
+	}
+}
+
+// get_host_stats on a node that is not in a cluster: one entry, the node's own reading at the top in the shape netdir's
+// director driver reads (now.cpu_pct, load, mem_*, fs), averages and peaks over the range, a bad range refused, and nothing
+// before the first sample.
+func TestMCPHostStats(t *testing.T) {
+	_, post := mcpEnv(t, "127.0.0.0/8")
+	call := func(args string) (string, bool) {
+		_, m := post(mcpCall("get_host_stats", args))
+		return toolResult(t, m)
+	}
+	if core.Hoststats.LastNow().At == 0 {
+		if txt, isErr := call(`{}`); !isErr || !strings.Contains(txt, "no host reading yet") {
+			t.Fatalf("before the first sample: %v %s", isErr, txt)
+		}
+	}
+	core.Hoststats.Sample()
+	time.Sleep(50 * time.Millisecond)
+	core.Hoststats.Sample() // the second sample has a CPU figure
+	txt, isErr := call(`{"range":"15m"}`)
+	if isErr {
+		t.Fatalf("get_host_stats: %s", txt)
+	}
+	var out struct {
+		Range string         `json:"range"`
+		Node  string         `json:"node"`
+		Now   map[string]any `json:"now"`
+		Nodes []struct {
+			Name      string         `json:"name"`
+			Role      string         `json:"role"`
+			ThisNode  bool           `json:"this_node"`
+			Reachable bool           `json:"reachable"`
+			Now       map[string]any `json:"now"`
+			CPUAvg    *float64       `json:"cpu_avg_pct"`
+			MemAvg    *float64       `json:"mem_avg_pct"`
+			MemPeak   *float64       `json:"mem_peak_pct"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(txt), &out); err != nil {
+		t.Fatalf("%v: %s", err, txt)
+	}
+	if out.Range != "15m" || out.Node == "" || len(out.Nodes) != 1 {
+		t.Fatalf("answer: %s", txt)
+	}
+	for _, k := range []string{"cpu_pct", "cores", "load", "mem_total", "mem_used", "mem_pct", "swap_total", "fs", "ifaces"} {
+		if _, has := out.Now[k]; !has {
+			t.Errorf("now has no %s: %v", k, out.Now)
+		}
+	}
+	if c, _ := out.Now["cpu_pct"].(float64); c < 0 || c > 100 {
+		t.Errorf("cpu_pct %v after two samples", out.Now["cpu_pct"])
+	}
+	if mt, _ := out.Now["mem_total"].(float64); mt <= 0 {
+		t.Errorf("mem_total %v", out.Now["mem_total"])
+	}
+	if _, isList := out.Now["fs"].([]any); !isList {
+		t.Errorf("fs is not a list: %v", out.Now["fs"])
+	}
+	n := out.Nodes[0]
+	if !n.ThisNode || !n.Reachable || n.Role != "primary" || n.Name != out.Node || n.Now == nil {
+		t.Errorf("node entry: %+v", n)
+	}
+	if n.MemAvg == nil || n.MemPeak == nil || *n.MemPeak < *n.MemAvg {
+		t.Errorf("memory average/peak: %v %v", n.MemAvg, n.MemPeak)
+	}
+	if txt, isErr := call(`{"range":"2y"}`); !isErr || !strings.Contains(txt, "one of 15m") {
+		t.Errorf("a bad range: %v %s", isErr, txt)
+	}
+	if txt, isErr := call(`{}`); isErr || !strings.Contains(txt, `"range":"1h"`) {
+		t.Errorf("the default range: %v %s", isErr, txt)
 	}
 }

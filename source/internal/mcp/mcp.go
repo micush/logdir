@@ -588,6 +588,7 @@ func init() {
 			run:  func(c *mcpCtx) (any, error) { b, err := c.get("/api/canvas"); return mcpTopology(asAny(b)), err }},
 	}
 	mcpTools = append(mcpTools, logMCPTools()...)
+	mcpTools = append(mcpTools, hostStatsTool())
 	sort.SliceStable(mcpTools, func(i, j int) bool { return !mcpTools[i].write && mcpTools[j].write })
 }
 

@@ -49,7 +49,7 @@ Most of this is built in and in daily use. Here is where each piece lives.
 | Log collector | syslog over UDP, TCP and TLS on the gateway addresses, kept per node and searched cluster-wide (`--logs-search`, MCP `logs_search`, `/api/logs/search`, **Logs** in the GUI) |
 | Senders | **Configure ▸ Senders** (`settings.logs.senders`): a name and an address, a network or a host name; anything else is refused |
 | Pattern alerts | **Configure ▸ Senders ▸ Pattern alerts** (`settings.logs.alerts`) |
-| MCP | read-only: `logs_search`, `logs_tail`, `logs_stats`, `logs_senders`, `logs_status`, `logs_shipping`, `list_nodes`, `get_topology` |
+| MCP | read-only: `logs_search`, `logs_tail`, `logs_stats`, `logs_senders`, `logs_status`, `logs_shipping`, `list_nodes`, `get_topology`, `get_host_stats` |
 | Web GUI | Logs (the default page), Topology, Monitor, Configure |
 
 ## A look around the GUI
@@ -111,8 +111,9 @@ The endpoint speaks MCP over streamable HTTP with JSON answers (protocol version
 | `logs_status` | the collector on every node: what it listens on, counters, disk |
 | `logs_shipping` | where each node sends the logs on to (Configure ▸ Shipping): each destination's state, how far behind it is and its last error |
 | `list_nodes`, `get_topology` | the cluster: the nodes (reachable, paused, primary, version, update state) and the gateways with their active node and anycast addresses |
+| `get_host_stats` | the machine under every node, as Monitor ▸ Host shows it: CPU, cores, load, memory, swap, disk I/O, filesystems and interfaces now, and the average and peak of CPU and memory over a range (15m to 30d) |
 
-That's all. An MCP caller can only read logs and the state of the cluster. There's no tool for logdir's own configuration, the GUI's API, alerts, the scheduler, updates, the host's load, LLDP, the log, users, backups or cluster tokens. No tool takes a `node` either: the node that serves the endpoint answers, and a `node` argument is refused. An administrator reads those things in the GUI or the CLI.
+That's all. An MCP caller can only read logs, the state of the cluster and the nodes' host statistics. There's no tool for logdir's own configuration, the GUI's API, alerts, the scheduler, updates, LLDP, the log, users, backups or cluster tokens. No tool takes a `node` either: the node that serves the endpoint answers (for `get_host_stats` it asks every other node for its own figures), and a `node` argument is refused. An administrator reads those things in the GUI or the CLI.
 
 ## Security
 

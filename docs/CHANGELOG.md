@@ -1,5 +1,34 @@
 # Changelog
 
+## [v62] - 2026-11-30 — MCP: `get_host_stats`, every node's CPU, memory and disks
+
+### Added
+- **A new read-only MCP tool, `get_host_stats` (`internal/mcp/mcphost.go`).** It gives the machine under every cluster node, as Monitor ▸ Host shows it. It is the same tool as FlowDirector v65's.
+  - For each node: CPU in use across all cores (`cpu_pct`), cores, load average, memory and swap, the busiest disk's I/O time, every filesystem and every interface. These are logdir's own 10-second samples of `/proc`.
+  - For each node, the average and peak of CPU and memory over `range` (15m, 1h, 6h, 1d, 7d or 30d; default 1h).
+  - The answering node reads its own figures and asks each other reachable node for its own through `/api/proxy`, as the GUI's node picker does. Each node has 8 s to answer. A node that is down is `reachable: false`; one that does not answer has `error`.
+  - `now` at the top is the answering node's reading, in the shape of the other directors' `get_host_stats`. MCP Network Director v253 reads it for `device_resources` on a `logdir` device.
+  - Before, an MCP caller could not see CPU at all.
+- The tool takes no `node`, like every other tool: a `node` argument is still refused.
+- README, CLAUDE.md and the MCP help topic list it.
+
+### Changed
+- `get_host_stats` was left out of the MCP endpoint when logdir was forked from flowdir. It is back as a read of the hosts only. Configuration, alerts, schedules, updates, LLDP and logdir's own log are still not available over MCP.
+
+### Verified
+- gofmt, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0 go vet ./...` and `CGO_ENABLED=0 go test ./...`, builds for linux amd64, arm64, arm, 386 and riscv64, and `node --check` of every script.
+- New tests:
+  - `TestMCPHostStats`: on a node with no cluster, the error before the first sample; then one entry with `now` holding `cpu_pct` (0 to 100), `cores`, `load`, `mem_*`, `swap_total`, `fs` and `ifaces` as lists; the averages and peaks; the default range; a bad range refused.
+  - `TestHostSeriesAvgPeak`: points with no data (-1) are skipped, an idle 0 counts, rounding to 2 places.
+  - `requireGateTools` now requires `get_host_stats`, and refuses it with a `node` argument.
+- **A real two-node cluster joined with a join code, with an MCP key, read by MCP Network Director v253's `logdir` driver (`devprobe`):**
+  - Node 1 answered for both nodes. Each node's own reading came from its own process: CPU 3.198 % on the primary, 3.2 % on the replica.
+  - With node 2 stopped, node 1 answered with node 2 as `reachable: false` and no reading.
+
+### Not verified
+- Nodes on separate machines. Both test nodes ran on one host and had the same host name.
+- A node that is reachable but does not answer within 8 s (the `error: no answer in time` path). This is covered by code reading only.
+
 ## [v61] - 2026-11-29 — Anycast: one eye beside a password, not two
 
 ### Fixed

@@ -1,5 +1,21 @@
 # Changelog
 
+## [v68] - 2026-11-30 — Right-click a sender ▸ Logs
+
+### Added
+- **Logs** is the first item of a sender's right-click menu on Topology (full-size and small squares), above Ping, Traceroute, Scan, Lookup and Whois. It opens the Logs page on that sender's messages (`source=<address>`), as a left-click on the square already did. The address is used, not the entry's name, so a network entry such as `any` still narrows to the one device.
+
+### Changed
+- On Monitor ▸ Senders the first right-click item, **Only this sender**, is now called **Logs**, so both pages read the same. It does what it did. ("Only this sender" on the Logs page itself, which narrows the search you are in, is unchanged.)
+- Help for Topology and Monitor ▸ Senders says so.
+
+### Verified
+- Headless Chromium on Monitor ▸ Senders with mocked data: the menu reads Logs, Ship this sender, Ping, Traceroute, Scan, Lookup, Whois; choosing Logs opens the Logs page with `source=10.128.254.128` and asks for the search and stats with it. No script errors.
+- `node --check` of the changed scripts; `gofmt`, `go vet ./...`, `go test -race ./...`.
+
+### Not verified
+- The Topology menu was not driven in a browser (it needs a live gateway layout); it uses the same `goLogs` handler as the left-click there.
+
 ## [v67] - 2026-11-30 — Searches over lossy links: a lost answer asked for again, big answers gzipped
 
 ### Changed

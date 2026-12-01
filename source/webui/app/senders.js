@@ -55,7 +55,7 @@ VIEWS.senders = (() => {
     clear(bodyEl).append(list.length
       ? h("div", { class: "scroll" }, h("table", {},
         h("thead", {}, h("tr", {}, ["Name", "Address", "Proto", "Last seen", "Messages", "Node"].map((x, i) => h("th", { class: i === 4 ? "num" : "" }, x)))),
-        h("tbody", {}, list.map((e) => h("tr", { class: Date.now() / 1000 - e.last_seen > 600 ? "muted" : "", oncontextmenu: rowMenu([["Only this sender", () => only(e.addr)], ["Ship this sender…", () => { state.prefill.ship = { type: "syslog", senders: [e.addr] }; selectTab("cfg_shipping"); }], "-", ...netToolMenu(e.addr)]) },
+        h("tbody", {}, list.map((e) => h("tr", { class: Date.now() / 1000 - e.last_seen > 600 ? "muted" : "", oncontextmenu: rowMenu([["Logs", () => only(e.addr)], ["Ship this sender…", () => { state.prefill.ship = { type: "syslog", senders: [e.addr] }; selectTab("cfg_shipping"); }], "-", ...netToolMenu(e.addr)]) },
           h("td", { title: [e.rdns ? "DNS name: " + e.rdns : "", e.name && e.name !== e.rev ? "Senders entry: " + e.name : "", e.host ? "Its messages say: " + e.host : ""].filter(Boolean).join("\n") }, e.rev || e.name || e.host || "–"),
           h("td", { class: "mono" }, e.addr), h("td", {}, e.via || "–"),
           h("td", {}, ago(e.last_seen)), h("td", { class: "num" }, count(e.messages)), h("td", { class: "mono" }, e.node || "–"))))))

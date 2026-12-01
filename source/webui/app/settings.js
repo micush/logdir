@@ -138,7 +138,7 @@ const COLLECT_FIELDS = [
   { k: "log_dir", l: "Storage folder", t: "text", hint: "This node only. Applied at restart." },
   { shared: true, k: "retention_days", l: "Keep", unit: "days", t: "int", min: 0, max: 36500, def: 0, hint: "0: until the disk cap removes the oldest." },
   { shared: true, k: "dir_max_percent", l: "Disk cap", unit: "%", t: "int", min: 1, max: 100, def: 90 },
-  { shared: true, k: "mem_max_percent", l: "Memory cap", unit: "%", t: "int", min: 1, max: 100, def: 50, hint: "Closed hours kept in memory for searches." },
+  { shared: true, k: "mem_max_percent", l: "Memory cap", unit: "%", t: "int", min: 1, max: 100, def: 50, hint: "All of logdir: cache and searches." },
   { shared: true, k: "list_limit", l: "Messages listed", t: "int", min: 100, max: 5000, def: 1000, hint: "On the Logs page: the newest this many." },
   { shared: true, k: "follow", l: "Follow new messages", t: "bool", hint: "Logs page: new ones show every 2 seconds." },
   { shared: true, k: "udp_port", l: "UDP port", t: "int", min: -1, max: 65535, def: 514, hint: "-1 turns it off." },

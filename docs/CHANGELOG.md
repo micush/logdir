@@ -1,5 +1,23 @@
 # Changelog
 
+## [v69] - 2026-11-30 — The Memory cap is logdir's whole memory, not only its cache
+
+### Changed
+- **Configure ▸ Settings ▸ Log collector ▸ Memory cap now limits the whole logdir process.** Before, it limited only the cache of closed hours, and Go's memory limit was set 20 points above it: "Memory cap 50 %" let logdir hold 70 %. A troubleshooting bundle from an 8-node cluster showed the three busiest nodes with logdir at 66 % (5.2 GB of 8 GB) and the host at 90–93 % with the cap at 50 %. Now Go's memory limit is the cap (`LdProcPct`, at most 92), and the cache gets the cap less the room searches need (`LdCachePct`: 20 points, or half the cap when it is under 40). At the default, 50, logdir stays under 50 % and caches up to 30 % (was up to 50 %, with logdir up to 70 %). The setting keeps its name and key (`settings.logs.mem_max_percent`), so no configuration changes; a cluster that wants the old cache size back sets 70.
+- The field's hint and the help say what the cap covers, and that what else the host runs comes on top (on a ZFS root, the ARC, which `free` counts as used).
+
+### Added
+- **Troubleshooting bundle, `system/system.txt`: "memory: where it goes".** The cap as it applies (process and cache shares), Go's memory limit, the hour cache's size, hours and cap with its hit and miss counts, the Go heap (in use, taken from the OS, given back, GC cycles) and the ZFS ARC's size and maximum (`/proc/spl/kstat/zfs/arcstats`). The bundle that prompted this could not say how much of the "used" memory was the cache, the rest of logdir or ZFS.
+
+### Verified
+- `TestGoMemLimit` (the Go limit is the cap: 50 % by default, 40 at 40, held at 92) and `TestLdCachePctLeavesRoomUnderTheCap` (30 at the default, 15 at 30, 5 at 10, 50 at 70, 72 at 100; never above the process share). The cache test's "room for about two hours" now uses the cache's share.
+- The new bundle section run in the sandbox (no ZFS there: it says "none").
+- `gofmt`, `go vet ./...`, `go test -race ./...`, `CGO_ENABLED=0 go vet/test`, `node --check` of the changed scripts, `GOOS=linux` builds for amd64, arm64, arm, 386, riscv64.
+
+### Not verified
+- Not run on the cluster: how far memory falls on the busy nodes depends on their searches. Expect logdir near 50 % and the host near 75 % on the three nodes that were at 90 %+ (the other ~24 % is the OS and, on these ZFS-root hosts, probably the ARC; the new bundle section will show how much).
+- The ARC line was not checked against a real ZFS host.
+
 ## [v68] - 2026-11-30 — Right-click a sender ▸ Logs
 
 ### Added

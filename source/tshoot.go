@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"runtime/pprof"
 	"sort"
 	"strings"
@@ -23,6 +24,7 @@ import (
 
 	"logdir/internal/cluster"
 	"logdir/internal/core"
+	"logdir/internal/logs"
 	"logdir/internal/mcp"
 )
 
@@ -274,6 +276,7 @@ func (m *Mgmt) TshootNode(capture bool, actor string) ([]byte, error) {
 		sb.WriteString("\n# virtualization\n" + tshootRun("systemd-detect-virt"))
 		sb.WriteString("\n# uptime\n" + tshootRun("uptime"))
 		sb.WriteString("\n# free -m\n" + tshootRun("free", "-m"))
+		sb.WriteString("\n# memory: where it goes\n" + tshootMemory())
 		sb.WriteString("\n# df -h\n" + tshootRun("df", "-h"))
 		sb.WriteString("\n# biggest processes (names only: command lines can hold secrets)\n" + tshootTop())
 		b.putText("system/system.txt", sb.String())
@@ -573,6 +576,54 @@ func vmacAll() []core.VmacResult {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].GroupID < out[j].GroupID })
 	return out
+}
+
+// tshootMemory says what logdir holds (its cache of closed hours and the rest of the Go process, against the Memory cap) and what
+// ZFS's ARC holds: the ARC is reported as "used" by free(1), not as buff/cache, so on a ZFS root it is easily taken for logdir.
+func tshootMemory() string {
+	var sb strings.Builder
+	mib := func(b uint64) string { return fmt.Sprintf("%d MiB", b>>20) }
+	var total uint64
+	if b, err := os.ReadFile(core.ProcMeminfo); err == nil {
+		total, _, _, _ = core.ParseMeminfo(string(b))
+	}
+	pct := func(b uint64) string {
+		if total == 0 {
+			return ""
+		}
+		return fmt.Sprintf(" (%.0f%% of %s)", float64(b)*100/float64(total), mib(total))
+	}
+	capPct := 0
+	if logs.LdSvc != nil {
+		capPct = logs.LdSvc.Config().MemMaxPercent
+	}
+	fmt.Fprintf(&sb, "Memory cap: logdir may use %d%% of the machine (Go limit); up to %d%% of the machine of that is the cache of closed hours\n", core.LdProcPct(capPct), core.LdCachePct(capPct))
+	if l := debug.SetMemoryLimit(-1); l > 0 && l < 1<<62 {
+		fmt.Fprintf(&sb, "Go memory limit: %s%s\n", mib(uint64(l)), pct(uint64(l)))
+	}
+	if logs.LdSvc != nil {
+		st := logs.LdSvc.Status()
+		fmt.Fprintf(&sb, "hour cache: %s%s in %d hour(s), cap %s; found in cache %d time(s), read from disk %d time(s)\n", mib(st.MemBytes), pct(st.MemBytes), st.MemHours, mib(st.MemCap), st.CacheHits, st.CacheMiss)
+	}
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	fmt.Fprintf(&sb, "Go heap in use: %s; from the OS: %s%s; given back: %s; GC cycles: %d\n", mib(ms.HeapInuse), mib(ms.Sys), pct(ms.Sys), mib(ms.HeapReleased), ms.NumGC)
+	if b, err := os.ReadFile("/proc/spl/kstat/zfs/arcstats"); err == nil {
+		v := map[string]uint64{}
+		for _, l := range strings.Split(string(b), "\n") {
+			f := strings.Fields(l)
+			if len(f) == 3 {
+				var n uint64
+				if _, err := fmt.Sscan(f[2], &n); err == nil {
+					v[f[0]] = n
+				}
+			}
+		}
+		fmt.Fprintf(&sb, "ZFS ARC: %s%s, max %s (counted as used by free, not buff/cache; it shrinks when memory is needed)\n", mib(v["size"]), pct(v["size"]), mib(v["c_max"]))
+	} else {
+		sb.WriteString("ZFS ARC: none\n")
+	}
+	return sb.String()
 }
 
 // tshootTop lists the 30 biggest processes by name (never their command lines).

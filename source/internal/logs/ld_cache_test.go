@@ -54,7 +54,7 @@ func TestHourCacheServesClosedHoursUnderACap(t *testing.T) {
 	hour := make([]core.LdMsg, 30)
 	copy(hour, first.Msgs[:30])
 	one := ldHourBytes(hour)
-	s.cache.total = func() uint64 { return (one*2 + one/2) * 100 / core.LdDefaultMemPct }
+	s.cache.total = func() uint64 { return (one*2 + one/2) * 100 / uint64(core.LdCachePct(0)) }
 	s.cache.set(0, 0)
 	s.Search(context.Background(), q)
 	st = s.cache.stat()

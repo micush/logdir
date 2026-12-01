@@ -58,10 +58,7 @@ func (c *ldCache) capLocked() (uint64, bool) {
 	if c.mb > 0 {
 		return uint64(c.mb) << 20, true
 	}
-	pct := c.pct
-	if pct <= 0 {
-		pct = core.LdDefaultMemPct
-	}
+	pct := core.LdCachePct(c.pct) // the Memory cap is the whole process's; the cache gets it less the room searches need
 	t := c.total()
 	if t == 0 {
 		return 0, false

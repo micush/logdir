@@ -1023,3 +1023,11 @@ tr.qfrow td { padding-top: 0; border-top: 0; }
 .qsaved-menu button .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 24rem; }
 .qsaved-menu button.cur .qsaved-name { font-weight: 600; }
 .qsaved-none { padding: .45rem .7rem; }
+
+/* Preview inside the drop-rule and destination popups (settings.js filterPreview) */
+.dprev { margin-top: .8rem; border-top: 1px solid var(--border); padding-top: .6rem; max-width: 52rem; }
+.dprev[hidden] { display: none; }
+.dprev-head { margin-bottom: .4rem; }
+.dprev-list { max-height: 16rem; overflow: auto; font-size: .8rem; border: 1px solid var(--border); border-radius: 6px; padding: .3rem .5rem; }
+.dprev-row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: .1rem 0; }
+.dprev-row + .dprev-row { border-top: 1px dashed var(--border); }

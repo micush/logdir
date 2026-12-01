@@ -1195,6 +1195,33 @@ function shipPreview(d) {
   state.prefill.logsq = { text: shipFilterText(f), severity: shipSevValue(d) };
   selectTab("logs");
 }
+// Preview inside the popup: what a rule or a destination matches over the last day, under the form, without leaving it (the Logs
+// page filters by one sender: with several the first is shown).  A newer click drops the one still loading.
+function filterPreview(box, d, sevValue, what) {
+  if (box._ctl) box._ctl.abort();
+  const ctl = box._ctl = new AbortController();
+  const p = new URLSearchParams({ range: "1d" });
+  if (d.query) p.set("q", d.query);
+  if (d.host) p.set("host", d.host);
+  if (d.program) p.set("program", d.program);
+  if ((d.senders || []).length) p.set("source", d.senders[0]);
+  if (sevValue) p.set("severity", sevValue);
+  box.hidden = false;
+  clear(box).append(h("div", { class: "muted small" }, "Looking through the last day…"));
+  const sl = new URLSearchParams(p); sl.set("limit", "50");
+  Promise.all([api("GET", "/api/logs/search?" + sl.toString(), undefined, false, ctl.signal), api("GET", "/api/logs/stats?" + p.toString(), undefined, false, ctl.signal)]).then(([r, st]) => {
+    if (box._ctl !== ctl) return;
+    const msgs = (r.data && r.data.messages) || [], total = st.data && st.data.total != null ? Number(st.data.total) : msgs.length;
+    const head = total ? total.toLocaleString() + " message" + (total === 1 ? "" : "s") + " in the last day " + what + (total > msgs.length ? "; the newest " + msgs.length + ":" : ":") : "Nothing in the last day " + what + ".";
+    const extra = (d.senders || []).length > 1 ? " (only the first sender, " + d.senders[0] + ", is looked at here)" : "";
+    clear(box).append(h("div", { class: "dprev-head" }, head + extra),
+      msgs.length ? h("div", { class: "dprev-list mono" }, msgs.map((m) => h("div", { class: "dprev-row sev-" + m.severity, title: m.message },
+        h("span", { class: "muted" }, new Date(m.t).toLocaleString() + " "), h("b", {}, (m.host || m.source || "") + " "), (m.program ? m.program + ": " : "") + m.message))) : null);
+  }).catch((e) => {
+    if (box._ctl !== ctl || e.name === "AbortError" || e.message === "unauthenticated") return;
+    clear(box).append(h("div", { class: "bad-text" }, "Preview failed: " + e.message));
+  });
+}
 // the popup of one destination; save(d) stores it (an error text keeps the popup open)
 function shipEditor(cur, isNew, save, names) {
   cur = cur || { type: "syslog" };
@@ -1249,6 +1276,7 @@ function shipEditor(cur, isNew, save, names) {
     return "";
   };
   const err = h("span", { class: "bad-text" }), testMsg = h("span", { class: "muted small" });
+  const prev = h("div", { class: "dprev", hidden: true, "aria-live": "polite" });
   dialog(isNew ? "New destination" : "Edit destination " + cur.name, (close) => {
     const testBtn = h("button", { type: "button", class: "btn", onclick: async () => {
       const d = read(), m = check(d);
@@ -1274,8 +1302,8 @@ function shipEditor(cur, isNew, save, names) {
       h("div", { class: "grid" }, fld("Rate limit (messages/s)", rate, "Empty: no limit."), fld("Max behind (hours)", behind, "Older ones are skipped."),
         h("label", { class: "f check wide" }, raw, "Also send the original bytes"), fSpoof, fCA)),
     h("div", { class: "toolbar right" }, err, testMsg, h("span", { class: "grow" }), testBtn,
-      h("button", { type: "button", class: "btn", onclick: () => { const d = read(); close(); shipPreview(d); } }, "Preview"),
-      h("button", { type: "submit", class: "btn primary" }, "Save"), h("button", { type: "button", class: "btn", onclick: close }, "Cancel")));
+      h("button", { type: "button", class: "btn", onclick: () => { const d = read(); filterPreview(prev, d, shipSevValue(d), "that it would send"); } }, "Preview"),
+      h("button", { type: "submit", class: "btn primary" }, "Save"), h("button", { type: "button", class: "btn", onclick: close }, "Cancel")), prev);
     if (cur.advanced || cur.raw || cur.spoof_source || cur.ca_pem || cur.rate_limit || cur.max_behind_hours) form.querySelector("details").open = true;
     return [form];
   });
@@ -1352,7 +1380,7 @@ function dropEditor(cur, isNew, save, names) {
     if (!d.query && !d.host && !d.program && !(d.senders || []).length && d.severity == null) return "A rule needs a filter or a severity: it would drop everything.";
     return "";
   };
-  const err = h("span", { class: "bad-text" });
+  const err = h("span", { class: "bad-text" }), prev = h("div", { class: "dprev", hidden: true, "aria-live": "polite" });
   dialog(isNew ? "New drop rule" : "Edit drop rule " + cur.name, (close) => {
     const form = h("form", { class: "shipform", onsubmit: (e) => {
       e.preventDefault();
@@ -1363,8 +1391,8 @@ function dropEditor(cur, isNew, save, names) {
     h("div", { class: "grid" }, h("label", { class: "f" }, "Name", name), h("label", { class: "f" }, "Severity", sev),
       h("label", { class: "f wide" }, "Filter", filter, h("span", { class: "hint" }, "As on the Logs page.")), h("label", { class: "f check wide" }, on, "Enabled")),
     h("div", { class: "toolbar right" }, err, h("span", { class: "grow" }),
-      h("button", { type: "button", class: "btn", onclick: () => { const d = read(); close(); dropPreview(d); } }, "Preview"),
-      h("button", { type: "submit", class: "btn primary" }, "Save"), h("button", { type: "button", class: "btn", onclick: close }, "Cancel")));
+      h("button", { type: "button", class: "btn", onclick: () => { const d = read(); filterPreview(prev, d, dropSevValue(d), "that it would drop"); } }, "Preview"),
+      h("button", { type: "submit", class: "btn primary" }, "Save"), h("button", { type: "button", class: "btn", onclick: close }, "Cancel")), prev);
     return [form];
   });
   name.focus();

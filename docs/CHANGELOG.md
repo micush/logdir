@@ -1,5 +1,27 @@
 # Changelog
 
+## [v71] - 2026-12-01 — Preview stays in the popup
+
+### Fixed
+- **Preview in the New/Edit drop rule popup closed it**: it opened the Logs page, and what had been typed was lost. Preview now shows its result inside the popup, under the form, which stays as it was:
+  - how many messages the rule would have dropped in the last day;
+  - the newest 50 of them (hover over a row for the whole message).
+  - Change the filter or the severity and click Preview again; then Save.
+- **The same in the New/Edit destination popup** (Configure ▸ Shipping): Preview shows what it would have sent in the last day.
+- With several `source=` senders, the preview looks at the first, as the Logs page does, and says so.
+- **Preview** on a row's right-click menu still opens the Logs page; nothing is being typed there.
+
+### Verified
+- In headless Chrome, with sample answers: filled in a new drop rule and clicked Preview.
+  - The popup stayed open with the name and filter as typed.
+  - It showed the count and the newest messages.
+  - It asked for the last day with that filter.
+- The same in the destination popup. No script errors.
+- `gofmt`, `go build`, `go vet ./...`, `go test -race ./...`, and `node --check` of every script.
+
+### Not verified
+- On a live node.
+
 ## [v70] - 2026-12-01 — The cluster no longer splits when the primary's host is renamed
 
 ### Fixed

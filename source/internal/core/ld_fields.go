@@ -118,7 +118,54 @@ func LdFields(m *LdMsg) []LdKV {
 	if m.SD != "" {
 		ldSDFields(&fs, m.SD)
 	}
+	if m.Prog == "snmptrap" {
+		ldTrapSyslogFields(&fs)
+	}
 	return fs.kv
+}
+
+// ldTrapSyslogFields: a syslog message sent as a trap (CISCO-SYSLOG-MIB clogMessageGenerated) carries its text in one quoted
+// value, clogHistMsgText, and its mnemonic in clogHistFacility, clogHistSeverity and clogHistMsgName.  The text's own
+// key=value pairs are read too (type=AVC in an audit message), and the mnemonic as cisco_facility, cisco_severity (0-7) and
+// cisco_mnemonic, as for the same message sent as syslog.  The trap's own fields come first and win.
+func ldTrapSyslogFields(fs *ldFieldSet) {
+	var text, fac, sev, mn string
+	for _, kv := range fs.kv {
+		switch kv.Key {
+		case "cloghistmsgtext":
+			text = kv.Val
+		case "cloghistfacility":
+			fac = kv.Val
+		case "cloghistseverity":
+			sev = kv.Val
+		case "cloghistmsgname":
+			mn = kv.Val
+		}
+	}
+	if fac != "" && mn != "" {
+		fs.add("cisco_facility", fac)
+		if n := ldTrapSevNumber(sev); n != "" {
+			fs.add("cisco_severity", n)
+		}
+		fs.add("cisco_mnemonic", mn)
+	}
+	if text != "" {
+		ldKVFields(fs, text)
+	}
+}
+
+// ldTrapSevNumber is clogHistSeverity (emergency(1) … debug(8), shown by name or number) as the syslog number 0-7.
+func ldTrapSevNumber(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	for i, p := range []string{"emerg", "alert", "crit", "err", "warn", "notice", "info", "debug"} {
+		if strings.HasPrefix(v, p) {
+			return strconv.Itoa(i)
+		}
+	}
+	if n, err := strconv.Atoi(v); err == nil && n >= 1 && n <= 8 {
+		return strconv.Itoa(n - 1)
+	}
+	return ""
 }
 
 // ── key=value ────────────────────────────────────────────────────────────────

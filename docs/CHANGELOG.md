@@ -1,5 +1,32 @@
 # Changelog
 
+## [v72] - 2026-12-01 — Drop rules and field searches see inside syslog sent as a trap
+
+### Fixed
+- **A drop rule such as `type=AVC` did not drop the same message when the switch sent it as an SNMP trap.** A Cisco device that sends syslog as traps (CISCO-SYSLOG-MIB clogMessageGenerated) puts the whole text in one quoted value, `clogHistMsgText="… type=AVC msg=audit(…) …"`, so `type` was never a field of the trap.
+  - The key=value pairs inside clogHistMsgText are now read as the trap's fields too: `type=AVC`, `comm=smand` and `tclass=dir` match the trap as they match the syslog message.
+  - The trap's own fields come first: a name inside the text does not replace the trap's own.
+  - clogHistFacility, clogHistSeverity and clogHistMsgName are also read as `cisco_facility`, `cisco_severity` (0-7) and `cisco_mnemonic`, as for `%SELINUX-1-VIOLATION` sent as syslog. So `cisco_mnemonic=VIOLATION and cisco_facility=SELINUX` matches both.
+- The same applies everywhere fields are read: the Logs page's filter, the field list and top values, shipping filters and alerts.
+
+### Changed
+- The word index of every hour is rebuilt once, in the background, after the upgrade; searches work meanwhile. It records which fields were read, and these are new.
+
+### Verified
+- `TestDropRulesMatchSyslogInATrap`:
+  - The trap from the Logs page screenshot (switch1, SELINUX VIOLATION, type=AVC) is dropped by the rule `type=AVC`.
+  - Another SELINUX VIOLATION trap is dropped by the cisco_mnemonic/cisco_facility rule.
+  - A linkDown trap is kept.
+  - A `trap=` inside the text does not replace the trap's own.
+- The existing trap, field and word-index tests.
+- `gofmt`, `go build`, `go vet ./...`, `go test -race ./...`, and `node --check` of every script.
+
+### Not verified
+- On a live node with the switch sending traps.
+
+### Note
+- A word rule such as `%SELINUX-1-VIOLATION` still matches only the syslog form: the trap's text does not contain that word. Use `cisco_mnemonic=VIOLATION cisco_facility=SELINUX` to match both.
+
 ## [v71] - 2026-12-01 — Preview stays in the popup
 
 ### Fixed

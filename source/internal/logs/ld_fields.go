@@ -12,9 +12,11 @@ package logs
 //   - RFC 5424 structured data: each parameter, by its name
 //   - a Cisco mnemonic (%ASA-6-302013:, %LINK-3-UPDOWN:): cisco_facility, cisco_severity, cisco_mnemonic, and for the ASA's
 //     deny messages (106001, 106006, 106007, 106015, 106023, 106100) the addresses, ports and interfaces.
+//   - a syslog message sent as a trap (program snmptrap, clogMessageGenerated): the key=value pairs inside clogHistMsgText, and
+//     clogHistFacility/Severity/MsgName as cisco_facility, cisco_severity and cisco_mnemonic
 //
 // Names are lower case.  Common names get an alias too, so one search finds them across vendors: src_ip, dst_ip, src_port,
 // dst_port, action, proto, user (src and dst become src_ip and dst_ip only when they hold an address, as iptables and CEF write them).  ldFieldsVersion changes whenever what is read changes (the word index records which one it
 // was made with).
 
-const ldFieldsVersion = 1
+const ldFieldsVersion = 2 // 2: the fields inside a syslog message sent as a trap

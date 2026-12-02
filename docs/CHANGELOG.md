@@ -1,5 +1,20 @@
 # Changelog
 
+## [v73] - 2026-12-02 — The dashboard look on every page (as in indir v57)
+
+### Changed
+- The page kit and styles of indir (`webui/app/kit.js`, the Dashboard CSS: cards with an accent line, tiles, the ring) are in logdir. Cards, `.stat` and `.qtile` are restyled everywhere, so Logs, Senders, the Configure forms, Monitor ▸ Node and MCP usage pick them up.
+- Hero ring and/or tiles on: Monitor ▸ Shipping (destinations keeping up, per minute, sent, furthest behind, errors), Alerts, Gateways, Cluster (Monitor and Operate), Anycast (Monitor and Operate), Log, Capture, Operate ▸ Node, Scheduler, History, Upgrade, Users and Certificate.
+- Rings are built with their final value and sweep in with a CSS animation made only when the ring is made, so a poll no longer empties and redraws them (indir v61).
+- The topology map has indir's finished look (backdrop, glow by status, rounded squares, pill legend), same layout.
+
+### Verified
+- `node --check` on every script, `gofmt`, `go vet`, `go test .` (CGO_ENABLED=0), and headless-Chrome screenshots of Monitor ▸ Shipping and Cluster.
+
+### Not verified
+- The Logs and Senders pages (they take the new tile and card styles from the stylesheet only), Topology and the other ported pages in a browser; a real logdir.
+- indir-only parts were not ported: the recheck menu entry and the combined search and filter box.
+
 ## [v72] - 2026-12-01 — Drop rules and field searches see inside syslog sent as a trap
 
 ### Fixed

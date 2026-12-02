@@ -52,7 +52,18 @@ VIEWS.shipping = (() => {
       }))))
       : h("div", { class: "empty" }, "No destinations. Add one on Configure ▸ Shipping.");
     const nodeErr = errs.length ? h("span", { class: "bad-text small", title: errs.map((e) => e.node + ": " + e.error).join("\n") }, errs.length + " of " + r.nodes + " nodes did not answer") : null;
-    clear(box).append(h("div", { class: "card" }, h("header", { class: "bar" }, h("h2", {}, tc("Shipping")), nodeErr, h("span", { class: "grow" }), rows.length ? csvButton("Shipping", csv) : null), h("div", { class: "body flush" }, body)));
+    // the top: how many destinations keep up (the ring), and how much is going out
+    const okN = rows.filter((d) => d.state === "ok").length, errN = rows.filter((d) => d.state === "error").length, behindN = rows.filter((d) => d.state === "behind").length;
+    const active = rows.filter((d) => d.state !== "disabled"), worst = Math.max(0, ...rows.map((d) => d.behind_s || 0));
+    const top = rows.length ? KIT.top(
+      KIT.hero({ score: active.length ? okN / active.length : 1, tone: errN ? "bad" : behindN ? "warn" : "ok", text: okN + "/" + active.length, cap: "keeping up",
+        head: errN ? errN + (errN === 1 ? " destination has an error" : " destinations have errors") : behindN ? behindN + (behindN === 1 ? " destination is behind" : " destinations are behind") : "Every destination keeps up", sub: rows.length + " on " + new Set(rows.map((d) => d.node)).size + (new Set(rows.map((d) => d.node)).size === 1 ? " node" : " nodes") }),
+      KIT.tiles([
+        { tone: "t1", icon: "flow", label: "Per minute", value: count(rows.reduce((a, d) => a + (d.per_min || 0), 0)), sub: "messages leaving now" },
+        { tone: "t3", icon: "up", label: "Sent", value: count(rows.reduce((a, d) => a + (d.sent || 0), 0)), sub: "since the nodes started" },
+        { tone: worst > 90 ? "warn" : "ok", icon: worst > 90 ? "clock" : "ok", label: "Furthest behind", value: h("span", { class: "dash-tile-small" }, behind(worst)), sub: worst > 90 ? "the slowest destination" : "nothing waiting" },
+        { tone: errN ? "bad" : "t7", icon: errN ? "bad" : "shield", label: "Errors", value: String(errN), sub: errN ? "see the rows below" : "none reported" }])) : null;
+    clear(box).append(...(top ? [top] : []), h("div", { class: "card" }, h("header", { class: "bar" }, h("h2", {}, tc("Shipping")), nodeErr, h("span", { class: "grow" }), rows.length ? csvButton("Shipping", csv) : null), h("div", { class: "body flush" }, body)));
   }
   async function load() {
     const my = ++seq;

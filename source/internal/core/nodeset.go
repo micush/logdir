@@ -100,3 +100,31 @@ func cleanNodeOrder(l []string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// cleanDeviceOrder checks the list of addresses a gateway's drawn devices are ordered by: it keeps the order, drops repeats and
+// refuses a list that is too long or holds an entry that is not printable text.
+func cleanDeviceOrder(l []string) ([]string, error) {
+	if len(l) == 0 {
+		return nil, nil
+	}
+	if len(l) > 4096 {
+		return nil, errors.New("too many entries")
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(l))
+	for _, a := range l {
+		if a == "" || len(a) > 128 {
+			return nil, errors.New("an entry is empty or too long")
+		}
+		for _, r := range a {
+			if r < 0x20 || r == 0x7f {
+				return nil, errors.New("an entry has a control character")
+			}
+		}
+		if !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}

@@ -140,6 +140,9 @@ type GroupConfig struct {
 	// NodeOrder is the order the cluster's nodes are drawn in beside this gateway (node IDs; drag them on Topology): shared.
 	// A node not listed comes after the listed ones, by name.  Omitted when empty.
 	NodeOrder []string `json:"node_order,omitempty"`
+	// DeviceOrder is the order the senders are drawn in under this gateway (their addresses; drag them on Topology): shared.
+	// An sender not listed comes after the listed ones, by name.  Omitted when empty.
+	DeviceOrder []string `json:"device_order,omitempty"`
 }
 
 // newGatewayGroup is the starting point of a gateway that is created now (first start, Add gateway, --canvas-add,
@@ -368,6 +371,11 @@ func (g *GroupConfig) Validate() error {
 		return fmt.Errorf("%s: node_order: %v", pre, err)
 	} else {
 		g.NodeOrder = l
+	}
+	if l, err := cleanDeviceOrder(g.DeviceOrder); err != nil {
+		return fmt.Errorf("%s: device_order: %v", pre, err)
+	} else {
+		g.DeviceOrder = l
 	}
 	if l, err := cleanNodeIDs(g.ExcludedNodes); err != nil {
 		return fmt.Errorf("%s: excluded_nodes: %v", pre, err)

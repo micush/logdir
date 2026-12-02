@@ -1,5 +1,9 @@
 # Changelog
 
+## [v74] - 2026-12-02 — Drag the senders on the topology map again
+
+**The Senders can be dragged again on Topology.** Their squares were always drawn by name. Drag one to another place and the order is saved with the gateway (`device_order`, the addresses, shared by the cluster); the dashed outline shows where it will land and Escape puts it back. Senders not in the saved order come after it, by name. Dragging is off while the filter is used or the small squares are shown. Checked: the order list (test) and the scripts' syntax; not driven in a browser.
+
 ## [v73] - 2026-12-02 — The dashboard look on every page (as in indir v57)
 
 ### Changed

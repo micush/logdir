@@ -1,5 +1,9 @@
 # Changelog
 
+## [v76] - 2026-12-03 — The GUI is compressed on its way to the browser
+
+The GUI's answers to a browser are compressed with gzip when the browser says it takes it (every browser does): the page, its scripts and styles (about a megabyte in all) and the JSON of the API. Archives, images, event streams, a range of a file and answers with no body are sent as they are. Nothing to configure.
+
 ## [v75] - 2026-12-02 — Topology: Paste anycast on a gateway
 
 Right-click an anycast address ▸ Copy ▸ Anycast address / All anycast addresses, then right-click another gateway ▸ *Paste* ▸ the same two choices. The paste was written but the gateway's menu did not list it.

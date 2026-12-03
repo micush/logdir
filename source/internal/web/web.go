@@ -271,7 +271,7 @@ func (w *WebServer) Apply(cfg core.WebConfig) {
 		return
 	}
 	srv := &http.Server{
-		Handler: w.Handler(),
+		Handler: gzipHandler(w.Handler()),
 		TLSConfig: &tls.Config{
 			GetCertificate: w.Certs.GetCertificate,
 			MinVersion:     tls.VersionTLS12,

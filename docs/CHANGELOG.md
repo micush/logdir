@@ -1,5 +1,9 @@
 # Changelog
 
+## [v77] - 2026-12-03 — A sender that several gateways hear is searched from the one you are at
+
+A sender that sends to more than one gateway (a firewall with a log host at each site) is heard by a node of each of them. A search, tail or count made on a node that is at one of those gateways now takes the sender's messages only from the nodes that heard it on such a gateway: from Noida, a firewall that phx and noid both hear is noid's logs, not phx's and not the two mixed. Each node says which gateways heard each sender (it already did, for the Topology page); the node that asks gives each node a list of senders to leave out (the new skip_src of a query, part of the cache key). The Node picker therefore chooses the view. A node at none of the sender's gateways, a sender one gateway hears, and a node that cannot say where it heard it keep counting as before, and a question that names nodes itself (node=) is not narrowed. Which senders each node hears is asked of the cluster once in twenty seconds.
+
 ## [v76] - 2026-12-03 — The GUI is compressed on its way to the browser
 
 The GUI's answers to a browser are compressed with gzip when the browser says it takes it (every browser does): the page, its scripts and styles (about a megabyte in all) and the JSON of the API. Archives, images, event streams, a range of a file and answers with no body are sent as they are. Nothing to configure.

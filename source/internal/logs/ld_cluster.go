@@ -38,6 +38,7 @@ type ldQueryReply struct {
 	Status  *LdNodeStatus  `json:"status,omitempty"`
 	Ship    []LdShipStatus `json:"ship,omitempty"`
 	ShipRes *LdShipResult  `json:"ship_result,omitempty"`
+	node    string         // the node that answered (fanEach): this node's name, or the other node's cluster address
 }
 
 // ldPeerTestDelay makes this node answer other nodes' log questions late (tests only: a node far away).
@@ -219,6 +220,7 @@ func (s *LdService) fanEach(ctx context.Context, m ldQueryMsg, part func(ldFanSt
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	st := ldFanState{nodes: len(peers) + 1}
+	skips := s.siteSkipsFor(ctx, m)
 	st.pending = append(st.pending, self)
 	for _, p := range peers {
 		st.pending = append(st.pending, p.Addr)
@@ -234,6 +236,9 @@ func (s *LdService) fanEach(ctx context.Context, m ldQueryMsg, part func(ldFanSt
 			}
 		}
 		st.times = append(st.times, NodeTime{node, time.Since(start).Milliseconds()})
+		if r != nil {
+			r.node = node
+		}
 		switch {
 		case err != nil:
 			st.errs = append(st.errs, NodeError{node, err.Error()})
@@ -257,12 +262,16 @@ func (s *LdService) fanEach(ctx context.Context, m ldQueryMsg, part func(ldFanSt
 			cctx, cancel := context.WithTimeout(ctx, to)
 			defer cancel()
 			var r ldQueryReply
-			err := s.Cl.CallRetry(cctx, p, "POST", "/cluster/log/query", m, &r, to) // asked once more when the link drops it early
+			pm := m
+			pm.Query.SkipSrc = skips[p.Addr]
+			err := s.Cl.CallRetry(cctx, p, "POST", "/cluster/log/query", pm, &r, to) // asked once more when the link drops it early
 			got(p.Addr, start, &r, err)
 		}(p)
 	}
 	lctx, cancel := context.WithTimeout(ctx, to)
-	lr, _ := s.local(lctx, m)
+	lm := m
+	lm.Query.SkipSrc = skips[""]
+	lr, _ := s.local(lctx, lm)
 	cancel()
 	got(self, start, &lr, nil)
 	wg.Wait()

@@ -67,6 +67,7 @@ type LdFilter struct {
 	buf      []byte            // scratch for the lower-cased text of the message being matched (a filter is used by one goroutine)
 	HostSrc  map[string]bool   `json:"-"` // senders whose name matches the host filter: their messages match it too
 	srcSet   map[string]bool   // senders picked by name: nil is no such filter, an empty set matches nothing
+	skip     map[string]bool   // senders whose messages this node leaves out (LdQuery.SkipSrc)
 	wixUse   int8              // the word index can rule hours out: 0 not worked out yet, 1 yes, -1 no
 	raw      [][]string        // per OR group, pieces a stored line must hold (lower case) to match it (rawWordsOK)
 	rawUse   int8              // the words can rule lines out from their bytes: 0 not worked out yet, 1 yes, -1 no
@@ -137,6 +138,9 @@ func (f *LdFilter) Match(m *LdMsg) bool {
 		return false
 	}
 	if f.srcSet != nil && !f.srcSet[m.Src] {
+		return false
+	}
+	if f.skip != nil && f.skip[m.Src] {
 		return false
 	}
 	if !(f.hostOK(m.Host) || f.HostSrc[m.Src]) || !f.progOK(m.Prog) {
@@ -387,9 +391,12 @@ type LdQuery struct {
 	// Node: only the messages this node received (its host name or cluster address; * wildcards, case ignored).  A node's store holds
 	// only what it received, so a node that is not it answers with nothing (LdService.local), and the node that asked drops the
 	// answers of the others (fanEach), which also covers a node too old to know the field.
-	Node   string `json:"node,omitempty"`
-	Limit  int    `json:"limit"`
-	Oldest bool   `json:"oldest_first,omitempty"` // the oldest matches (default: the newest)
+	Node string `json:"node,omitempty"`
+	// SkipSrc: senders this node leaves out.  The node that asks sets it for each node (logs/ld_site.go) so that a sender that more than one
+	// gateway hears is counted from the nodes at the asking node's gateway only.
+	SkipSrc []string `json:"skip_src,omitempty"`
+	Limit   int      `json:"limit"`
+	Oldest  bool     `json:"oldest_first,omitempty"` // the oldest matches (default: the newest)
 	// Field: stats count the values of this field (ld_fields.go, or host, program, sender, severity) of the matching messages, in ByField.
 	Field string `json:"field,omitempty"`
 	// Measure and MField: per value of Field, stats also count the different values of MField ("distinct") or add up its numbers
@@ -436,5 +443,12 @@ func (q *LdQuery) Validate() error {
 
 func (q *LdQuery) Filter() *LdFilter {
 	expr := parseMatch(q.Q)
-	return &LdFilter{Expr: expr, Groups: ldCompile(expr), Host: strings.ToLower(strings.TrimSpace(q.Host)), prog: strings.ToLower(strings.TrimSpace(q.Prog)), minSev: q.MinSev, sevExact: q.SevExact, sevLess: q.SevLess, src: q.Src, srcSet: q.SrcSet, HostSrc: q.HostSrc, SrcWords: q.SrcWords}
+	var skip map[string]bool
+	if len(q.SkipSrc) > 0 {
+		skip = make(map[string]bool, len(q.SkipSrc))
+		for _, a := range q.SkipSrc {
+			skip[a] = true
+		}
+	}
+	return &LdFilter{skip: skip, Expr: expr, Groups: ldCompile(expr), Host: strings.ToLower(strings.TrimSpace(q.Host)), prog: strings.ToLower(strings.TrimSpace(q.Prog)), minSev: q.MinSev, sevExact: q.SevExact, sevLess: q.SevLess, src: q.Src, srcSet: q.SrcSet, HostSrc: q.HostSrc, SrcWords: q.SrcWords}
 }

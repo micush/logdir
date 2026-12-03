@@ -100,6 +100,7 @@ type LdService struct {
 	keepRaw  atomic.Bool // a shipping destination sends the bytes senders sent: they are kept with each message
 	ship     ldShipper
 	TestCfg  atomic.Pointer[core.LogsConfig] `json:"-"`
+	site     ldSite                          // which nodes leave which senders out of a question asked here (ld_site.go)
 
 	mu         sync.Mutex
 	udp        map[ldListenKey]net.PacketConn

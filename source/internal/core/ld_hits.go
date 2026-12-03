@@ -28,6 +28,7 @@ func (f *LdFilter) Key() string {
 		fmt.Fprintf(&b, "%q\x00", keys)
 	}
 	set(f.srcSet)
+	set(f.skip)
 	set(f.HostSrc)
 	keys := make([]string, 0, len(f.SrcWords))
 	for k := range f.SrcWords {

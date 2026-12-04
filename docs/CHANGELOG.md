@@ -1,5 +1,10 @@
 # Changelog
 
+## [v78] - 2026-12-04 — upgrades no longer need a reboot when the Go toolchain gets killed
+
+- A node could fail an update with "go build failed: signal: terminated" a few seconds into the build (seen with the snap-packaged Go) and keep failing until rebooted. The updater now retries the build up to 3 times when the toolchain dies from a signal; real compile errors and the timeout still fail at once.
+- The build runs in its own process group, and a non-snap Go is preferred over /snap/bin/go. The failure message names the Go binary used.
+
 ## [v77] - 2026-12-03 — A sender that several gateways hear is searched from the one you are at
 
 A sender that sends to more than one gateway (a firewall with a log host at each site) is heard by a node of each of them. A search, tail or count made on a node that is at one of those gateways now takes the sender's messages only from the nodes that heard it on such a gateway: from Noida, a firewall that phx and noid both hear is noid's logs, not phx's and not the two mixed. Each node says which gateways heard each sender (it already did, for the Topology page); the node that asks gives each node a list of senders to leave out (the new skip_src of a query, part of the cache key). The Node picker therefore chooses the view. A node at none of the sender's gateways, a sender one gateway hears, and a node that cannot say where it heard it keep counting as before, and a question that names nodes itself (node=) is not narrowed. Which senders each node hears is asked of the cluster once in twenty seconds.

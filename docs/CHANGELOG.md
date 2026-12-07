@@ -1,5 +1,17 @@
 # Changelog
 
+## [v79] - 2026-12-07 — Backups leave out the collected logs
+
+### Changed
+- The nightly (and manual) backup no longer packs the collected logs. It walked the whole state directory, which holds the log store in `logs/` by default, so archives grew with the logs. The `logs` folder is now skipped (with the shipping positions in `logs/.ship`), and so are hourly segments and their sidecars anywhere else in the state directory (a `log_dir` set inside it). A `log_dir` outside the state directory was never backed up.
+- Backups already on the servers are unchanged and go as newer ones push them past **Keep**. Restoring one made by v78 or earlier still puts its logs back in place of the node's current ones.
+
+### Verified
+- `gofmt -l .`, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0` vet and test, cross-compiles for linux amd64, arm64, arm, 386 and riscv64 (cgo off, so the PAM stub), `node --check webui/help.js`. New `TestBackupLeavesOutTheCollectedLogs` packs and unpacks an archive from a state directory holding logs.
+
+### Not verified
+- A real backup to an SFTP server from a running cluster.
+
 ## [v78] - 2026-12-04 — upgrades no longer need a reboot when the Go toolchain gets killed
 
 - A node could fail an update with "go build failed: signal: terminated" a few seconds into the build (seen with the snap-packaged Go) and keep failing until rebooted. The updater now retries the build up to 3 times when the toolchain dies from a signal; real compile errors and the timeout still fail at once.

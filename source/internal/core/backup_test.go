@@ -117,6 +117,46 @@ func TestBackupArchiveHoldsTheStateAndLeavesOutTheRest(t *testing.T) {
 	}
 }
 
+func TestBackupLeavesOutTheCollectedLogs(t *testing.T) {
+	base := t.TempDir()
+	state := filepath.Join(base, "state")
+	writeTree(t, state, map[string]string{
+		"logdir.conf":                  "CONF",
+		"versions/1.json":              "V1",
+		"logs/2026120701.jsonl.lz":     "x",
+		"logs/2026120701.jsonl.lz.idx": "x",
+		"logs/2026120701.jsonl.lz.sum": "x",
+		"logs/2026120701.jsonl.lz.wix": "x",
+		"logs/2026120702.jsonl":        "x",
+		"logs/.ship/cursor":            "x",
+		"store/a/2026120701.jsonl.lz":  "x", // a log_dir of its own inside the state directory
+		"store/a/2026120702.jsonl":     "x",
+		"2026120702.jsonl":             "x", // log_dir set to the state directory itself
+		"2026120701.jsonl.lz.idx.tmp":  "x",
+	})
+	var buf bytes.Buffer
+	n, err := writeBackupArchive(&buf, "", state, filepath.Join(state, "logdir.conf"), "ns1", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(base, "out")
+	if _, err := readBackupArchive(&buf, "", out); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	filepath.WalkDir(out, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(out, p)
+			got = append(got, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	sort.Strings(got)
+	if want := "logdir.conf versions/1.json"; n != 2 || strings.Join(got, " ") != want {
+		t.Fatalf("%d files: %v, want %s", n, got, want)
+	}
+}
+
 func TestBackupRestoreReplacesAndKeepsWhatWasThere(t *testing.T) {
 	base := t.TempDir()
 	state := filepath.Join(base, "state")

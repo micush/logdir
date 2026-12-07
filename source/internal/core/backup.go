@@ -375,19 +375,25 @@ type backupManifest struct {
 const backupManifestName = "MANIFEST.json"
 const backupExternalConf = "_config/"
 
+// backupLogSegment matches an hour of the log store and the files beside it (2026120702.jsonl, .jsonl.lz, .jsonl.lz.idx ...).
+var backupLogSegment = regexp.MustCompile(`^[0-9]{10}\.jsonl(\..*)?$`)
+
 // backupSkip says whether a path of the state directory is left out: what is only a copy of something that comes back
-// (staged upgrades, downloaded block lists, statistics), what belongs to this run of the daemon (sessions, the log) and
-// the backup's own working files.
+// (staged upgrades, downloaded block lists, statistics), what belongs to this run of the daemon (sessions, the log),
+// the collected logs (the "logs" folder, and the hourly segments of a log_dir elsewhere in the state directory) and the
+// backup's own working files.
 func backupSkip(rel string) bool {
 	top := rel
 	if i := strings.IndexByte(rel, '/'); i >= 0 {
 		top = rel[:i]
 	}
 	switch top {
-	case "update", "blocklists", "pairs", "capture":
+	case "update", "blocklists", "pairs", "capture", "logs":
 		return true
 	}
 	switch {
+	case backupLogSegment.MatchString(path.Base(rel)):
+		return true
 	case rel == SessionsFile, rel == "stats.json.gz":
 		return true
 	case rel == backupLogName || strings.HasPrefix(rel, backupLogName+"."):

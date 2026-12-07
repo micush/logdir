@@ -99,8 +99,12 @@ func (s *ldSpoofSender) close() {
 	s.plain.close()
 }
 
-// ldSpoofPacket is an IPv4 header, a UDP header and the payload, with both checksums.
+// ldSpoofPacket is an IPv4 header, a UDP header and the payload, with both checksums (nil: the payload is over ldShipSpoofMax,
+// which send cuts it to).
 func ldSpoofPacket(src, dst netip.Addr, sport, dport uint16, payload []byte) []byte {
+	if len(payload) > ldShipSpoofMax {
+		return nil
+	}
 	ulen := 8 + len(payload)
 	pkt := make([]byte, 20+ulen)
 	ip := pkt[:20]

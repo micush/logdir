@@ -58,7 +58,8 @@ type LogDestCfg struct {
 	Disabled       bool   `json:"disabled,omitempty"`
 }
 
-var ldShipNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+// LdShipNameRe is what a destination may be called; the name is also the name of its cursor file.
+var LdShipNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 func (d *LogDestCfg) ProtocolOrDefault() string {
 	if d.Protocol == "" {
@@ -153,7 +154,7 @@ func LdShipStart(s string, now time.Time) (int64, error) {
 }
 
 func (d *LogDestCfg) Validate() error {
-	if !ldShipNameRe.MatchString(d.Name) {
+	if !LdShipNameRe.MatchString(d.Name) {
 		return fmt.Errorf("destination name %q: 1 to 64 letters, digits, . _ or - (starting with a letter or digit)", d.Name)
 	}
 	n := d.Name

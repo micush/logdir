@@ -1,5 +1,21 @@
 # Changelog
 
+## [v80] - 2026-12-07 — CodeQL alerts: key-file and cursor paths, spoofed packet size
+
+### Changed
+- A TSIG key-file path with `..` anywhere in it (or a NUL) is refused, both when the setting is saved and when the key is read (alert #15). A node whose key setting is such a path must be given the path without `..`.
+- Shipping cursor files are only named after a valid destination name (alerts #16 to #19). Names from the configuration were already validated.
+- `ldSpoofPacket` refuses a payload over 1472 bytes; its caller already cut payloads to that (alerts #13, #14).
+
+### Fixed
+- Resetting the cursor of a disabled destination with its name typed in another case wrote a second cursor file that the destination did not read.
+
+### Verified
+- `gofmt -l .`, `go build`, `go vet ./...`, `go test -race -count=1 ./...`, `CGO_ENABLED=0` vet and test, cross-compiles for linux amd64, arm64, arm, 386 and riscv64 (cgo off, so the PAM stub). New tests for the key-file path, the packet size limit and cursor names.
+
+### Not verified
+- CodeQL was not run here: whether GitHub closes alerts #13 to #19 on the next scan is not confirmed.
+
 ## [v79] - 2026-12-07 — Backups leave out the collected logs
 
 ### Changed

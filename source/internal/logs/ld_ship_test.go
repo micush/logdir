@@ -517,6 +517,26 @@ func TestShipSpoofPacket(t *testing.T) {
 }
 
 // Sent for real from a raw socket (as root), from another local address: the receiver sees the sender's address.
+func TestShipSpoofPacketSizeAndCursorNames(t *testing.T) {
+	a := netip.MustParseAddr("192.0.2.1")
+	if p := ldSpoofPacket(a, a, 1, 2, make([]byte, ldShipSpoofMax)); len(p) != 28+ldShipSpoofMax {
+		t.Fatalf("the largest payload: %d bytes", len(p))
+	}
+	if ldSpoofPacket(a, a, 1, 2, make([]byte, ldShipSpoofMax+1)) != nil {
+		t.Fatal("a payload over the limit made a packet")
+	}
+	st := NewLdStore(t.TempDir(), "n")
+	st.saveCursor("a..b", ldShipCursor{Line: 3}) // a name a destination may have
+	if c, ok := st.loadCursor("a..b"); !ok || c.Line != 3 {
+		t.Fatalf("cursor: %+v %v", c, ok)
+	}
+	for _, bad := range []string{"", "..", "../x", "a/b", `a\b`} {
+		if p := st.cursorPath(bad); p != "" {
+			t.Errorf("%q got a cursor file: %s", bad, p)
+		}
+	}
+}
+
 func TestShipSpoofSend(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")

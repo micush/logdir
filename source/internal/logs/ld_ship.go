@@ -524,13 +524,22 @@ func (s *LdStore) shipDir() string {
 	return filepath.Join(s.dir, ".ship")
 }
 
+// cursorPath is the cursor file of a destination ("": no folder, or a name that no destination can have).
+func (s *LdStore) cursorPath(name string) string {
+	d := s.shipDir()
+	if d == "" || !core.LdShipNameRe.MatchString(name) {
+		return ""
+	}
+	return filepath.Join(d, name+".json")
+}
+
 func (s *LdStore) loadCursor(name string) (ldShipCursor, bool) {
 	var c ldShipCursor
-	d := s.shipDir()
-	if d == "" {
+	p := s.cursorPath(name)
+	if p == "" {
 		return c, false
 	}
-	b, err := os.ReadFile(filepath.Join(d, name+".json"))
+	b, err := os.ReadFile(p)
 	if err != nil || json.Unmarshal(b, &c) != nil {
 		return ldShipCursor{}, false
 	}
@@ -538,15 +547,11 @@ func (s *LdStore) loadCursor(name string) (ldShipCursor, bool) {
 }
 
 func (s *LdStore) saveCursor(name string, c ldShipCursor) {
-	d := s.shipDir()
-	if d == "" {
-		return
-	}
-	if os.MkdirAll(d, 0o750) != nil {
+	p := s.cursorPath(name)
+	if p == "" || os.MkdirAll(s.shipDir(), 0o750) != nil {
 		return
 	}
 	b, _ := json.Marshal(&c)
-	p := filepath.Join(d, name+".json")
 	if os.WriteFile(p+".tmp", b, 0o640) == nil {
 		os.Rename(p+".tmp", p)
 	}
@@ -1262,13 +1267,14 @@ func (s *LdService) ShipReset(op LdShipOp) *LdShipResult {
 	}
 	s.ship.mu.Unlock()
 	if w == nil || w.d.Disabled {
-		if _, ok := s.Destination(op.Name); !ok {
+		dest, ok := s.Destination(op.Name)
+		if !ok {
 			r.Error = fmt.Sprintf("no destination %q", op.Name)
 			return r
 		}
-		old, _ := s.Store.loadCursor(op.Name) // not running here (disabled): the cursor file is changed
+		old, _ := s.Store.loadCursor(dest.Name) // not running here (disabled): the cursor file is changed
 		c.Sent, c.Skipped, c.Last = old.Sent, old.Skipped, old.Last
-		s.Store.saveCursor(op.Name, c)
+		s.Store.saveCursor(dest.Name, c)
 		if w != nil {
 			w.mu.Lock()
 			w.cur = c

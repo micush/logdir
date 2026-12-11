@@ -1,5 +1,16 @@
 # Changelog
 
+## [v82] - 2026-12-11 — Logs: an exact time window in the address
+
+### Added
+- `#logs?source=10.0.5.1&q=link%20down&from=1796990000&to=1796990600` opens Logs on that window (unix seconds). It shows as its own entry in the range menu until another range is chosen, and a saved search or a range pick clears it. A link to one message can then land on the minute it was sent.
+
+### Verified
+- `node --check`; a browser run of the address with a window (the search request carries `from` and `to`, no `range`).
+
+### Not verified
+- On a real cluster.
+
 ## [v81] - 2026-12-11 — Logs opens set from the address
 
 ### Added

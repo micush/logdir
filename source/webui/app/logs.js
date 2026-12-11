@@ -49,12 +49,13 @@ VIEWS.logs = (() => {
     ["warning-", "Warning or less severe"], ["notice-", "Notice or less severe"], ["info-", "Info and debug"], ["debug=", "Debug only"]];
   const FOLLOW_MS = 2000, FOLLOW_KEEP = 2000;
   // what the page keeps when it is left and come back to
-  const kept = { range: "15m", severity: "", host: "", program: "", source: "", node: "", q: "", page: 0, size: 25, field: "", measure: "", over: false };
+  const kept = { range: "15m", severity: "", host: "", program: "", source: "", node: "", q: "", page: 0, size: 25, field: "", measure: "", over: false, from: 0, to: 0 };   // from and to (unix seconds): a window from a link, instead of range
   // An address like #logs?source=10.0.5.1&range=1h opens the page already set (a link from another page); unknown names and values are ignored.
   if (/^#logs\?/.test(location.hash)) {
     const q = new URLSearchParams(location.hash.slice(6));
     if (RANGES.some(([id]) => id === q.get("range"))) kept.range = q.get("range");
     for (const k of ["severity", "host", "program", "source", "node", "q"]) if (q.get(k)) kept[k] = q.get(k).slice(0, 300);
+    if (/^\d{9,11}$/.test(q.get("from") || "") && /^\d{9,11}$/.test(q.get("to") || "") && Number(q.get("to")) >= Number(q.get("from"))) { kept.from = Number(q.get("from")); kept.to = Number(q.get("to")); }
   }
   const opened = new Set();   // messages whose fields are shown (by time, sender and text)
   const SEVNAMES = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
@@ -110,8 +111,14 @@ VIEWS.logs = (() => {
   let saved = [], valSer = null;   // the saved searches; the values card's lines over time ({ field, names, pts, cols })
   let seq = 0, inflight = null, inflightKey = "", senders = [], stats = null, res = null, msgs = [], following = false, followAt = 0, followBusy = false, lastW = 0;
 
+  // the range menu: the window of a link shows as its own entry (the times it covers) until another range is chosen
+  function syncRange() {
+    const o = rangeSel.querySelector("option[value=window]");
+    if (o) o.textContent = kept.from ? new Date(kept.from * 1000).toLocaleString() + " – " + new Date(kept.to * 1000).toLocaleTimeString() : "";
+    rangeSel.value = kept.from ? "window" : kept.range;
+  }
   const params = (extra) => {
-    const p = new URLSearchParams({ range: kept.range });
+    const p = kept.from ? new URLSearchParams({ from: String(kept.from), to: String(kept.to) }) : new URLSearchParams({ range: kept.range });
     if (kept.q) p.set("q", kept.q);
     if (kept.host) p.set("host", kept.host);
     if (kept.program) p.set("program", kept.program);
@@ -139,7 +146,7 @@ VIEWS.logs = (() => {
   }
   function set(next) {
     Object.assign(kept, next); kept.page = 0;
-    qIn.value = filterText(); sevSel.value = kept.severity; rangeSel.value = kept.range;
+    qIn.value = filterText(); sevSel.value = kept.severity; syncRange();
     drawSaved();
     load();
   }
@@ -269,7 +276,7 @@ VIEWS.logs = (() => {
     selectTab("cfg_senders");
   }
   const sevCls = (n) => "sev sev-" + (SEVNAMES.indexOf(n) < 0 ? 6 : SEVNAMES.indexOf(n));
-  const showTime = () => kept.range !== "15m" && kept.range !== "1h" && kept.range !== "6h";
+  const showTime = () => !!kept.from || kept.range !== "15m" && kept.range !== "1h" && kept.range !== "6h";
 
   function messageMenu(m) {
     const own = [["Only this host", () => set({ host: m.host || "" })], ["Only this program", () => set({ program: m.program || "" })],
@@ -587,11 +594,11 @@ VIEWS.logs = (() => {
       if (state.prefill.logsq != null) {   // sent here by Preview on Configure ▸ Shipping: what a destination sends
         const p = state.prefill.logsq; state.prefill.logsq = null;
         qIn.value = p.text; readFilter(); kept.severity = p.severity || ""; kept.page = 0;
-        if (p.range) kept.range = p.range;
+        if (p.range) { kept.range = p.range; kept.from = kept.to = 0; }
       }
       qIn.value = filterText();
-      rangeSel = h("select", { "aria-label": "Time range", onchange: () => { kept.range = rangeSel.value; kept.page = 0; drawSaved(); load(); } }, RANGES.map(([id, text]) => h("option", { value: id }, text)));
-      rangeSel.value = kept.range;
+      rangeSel = h("select", { "aria-label": "Time range", onchange: () => { kept.from = kept.to = 0; kept.range = rangeSel.value; kept.page = 0; drawSaved(); load(); } }, [...RANGES.map(([id, text]) => h("option", { value: id }, text)), h("option", { value: "window", hidden: true })]);
+      syncRange();
       sevSel = h("select", { "aria-label": "Severity", onchange: () => { kept.severity = sevSel.value; kept.page = 0; drawSaved(); load(); } }, SEVS.map(([id, text]) => h("option", { value: id }, text)));
       sevSel.value = kept.severity;
       // a floppy disk, drawn in the text colour

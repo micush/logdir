@@ -1,5 +1,16 @@
 # Changelog
 
+## [v81] - 2026-12-11 — Logs opens set from the address
+
+### Added
+- `#logs?source=10.0.5.1&range=1h` opens Logs with that sender, range and, if given, `host`, `program`, `severity`, `node` and `q` already set, so a page elsewhere can link to one device's messages. Unknown names and values are ignored; the page behaves as before when the address has no query.
+
+### Verified
+- `node --check`; a browser run that opened the address and saw the filter box, menus and the request carry the values.
+
+### Not verified
+- Through a real login: the login form is drawn by the page itself, so the address is kept, but this was not run against a real sign-in.
+
 ## [v80] - 2026-12-07 — CodeQL alerts: key-file and cursor paths, spoofed packet size
 
 ### Changed

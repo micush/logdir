@@ -450,7 +450,7 @@ function showShell() {
   state.nodesTimer = setInterval(() => { if (!document.hidden) refreshNodes(); }, 6000);
   refreshAlertMark();
   state.alertTimer = setInterval(() => { if (!document.hidden) refreshAlertMark(); }, 5000);
-  let wanted = location.hash.slice(1);
+  let wanted = location.hash.slice(1).split("?")[0];   // "#logs?source=10.0.5.1&range=1h": the part after ? is read once by the page itself
   if (wanted === "canvas") wanted = "topology"; // the page's old name: keep old bookmarks working
   if (wanted === "neighbors") wanted = "nodes"; // likewise
   if (wanted === "power" || wanted === "gateway") wanted = "node"; // Power and the short-lived Gateway page became Operate ▸ Node

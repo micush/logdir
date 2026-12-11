@@ -50,6 +50,12 @@ VIEWS.logs = (() => {
   const FOLLOW_MS = 2000, FOLLOW_KEEP = 2000;
   // what the page keeps when it is left and come back to
   const kept = { range: "15m", severity: "", host: "", program: "", source: "", node: "", q: "", page: 0, size: 25, field: "", measure: "", over: false };
+  // An address like #logs?source=10.0.5.1&range=1h opens the page already set (a link from another page); unknown names and values are ignored.
+  if (/^#logs\?/.test(location.hash)) {
+    const q = new URLSearchParams(location.hash.slice(6));
+    if (RANGES.some(([id]) => id === q.get("range"))) kept.range = q.get("range");
+    for (const k of ["severity", "host", "program", "source", "node", "q"]) if (q.get(k)) kept[k] = q.get(k).slice(0, 300);
+  }
   const opened = new Set();   // messages whose fields are shown (by time, sender and text)
   const SEVNAMES = ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"];
   const count = (v) => (Number(v) || 0).toLocaleString();

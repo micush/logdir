@@ -77,10 +77,23 @@ func (m *McpListeners) closeAllLocked() {
 	}
 }
 
+// handler serves a gateway address: /mcp always, and the GUI too unless web.gateway_gui is false, so the console is at
+// https://VIP/ (and the anycast addresses) on whichever node answers them; the sign-in holds on every node.
+func (m *McpListeners) GatewayHandler() http.Handler { return m.handler() }
+
 func (m *McpListeners) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", m.handleMCP)
-	return mux
+	gui := m.w.Handler()
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mcp" {
+			if p := m.w.Policy.Load(); p != nil && p.GatewayGUIOn() {
+				gui.ServeHTTP(rw, r)
+				return
+			}
+		}
+		mux.ServeHTTP(rw, r)
+	})
 }
 
 // reconcile makes the listeners match the configuration.

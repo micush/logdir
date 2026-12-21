@@ -1,5 +1,33 @@
 # Changelog
 
+## [v84] - 2026-12-21 — The GUI on the gateways' addresses, and one sign-in for the cluster
+
+### Added
+- The gateways' addresses (each VIP, further address and anycast address, port 443 by default: `settings.mcp_port`) serve the
+  GUI as well as `/mcp`. Configure ▸ Web GUI ▸ "Also on the gateways' addresses" (`web.gateway_gui`, shared, on by default)
+  turns it off. **This exposes the GUI, its API and `/metrics` (under its own access rules) on those addresses after the
+  upgrade.** The GUI stays on its own port on the nodes' addresses.
+- A sign-in holds on every node. Sign-in, sign-out and use of a session (at most once a minute) are sent to the other nodes
+  over the cluster's signed channel; a node handed a cookie it does not know asks the others once. Only the hash of the
+  cookie travels. TCP connection state is not shared.
+
+### Changed
+- The cluster's `broadcast` is now exported as `Broadcast`, for the session messages.
+- `TestMCPListenersFollowTheConfig` expects the GUI on a gateway address unless `web.gateway_gui` is false.
+- Older versions refuse a config file that contains `gateway_gui` (saving the Web GUI page writes it): remove the key before
+  going back.
+
+### Verified
+- gofmt, build, vet, race tests, vet and tests with cgo off, cross-builds for amd64, arm64, arm, 386, riscv64, `node --check`.
+- Two daemons with real PAM on 127.0.0.1: a sign-in on one worked on the other, also after the other restarted with no saved
+  sessions; signing out on the second ended it on both. (Chromium used a single node.)
+- One daemon with a gateway on 127.0.0.60 (lo): console, sign-in and API on `https://VIP/`; Chromium, light and dark,
+  including unticking the new box (the VIP then answered 404).
+
+### Not verified
+- A failover of a real VIP between separate hosts, anycast over BGP/OSPF, IPv6, single sign-on and LDAP across nodes, and a
+  rolling update from v83.
+
 ## [v83] - 2026-12-17 — BFD by address family, for BGP and OSPF
 
 ### Changed

@@ -3,7 +3,7 @@
 LogDirector (`logdir`) is a Go daemon: a clustered, highly available syslog collector (`ld_*.go`: UDP, TCP and TLS receive, per-node hourly store, cluster-wide search) with a
 built-in MCP server. Underneath is the Distributed Gateway Load Balancing Protocol (a VIP shared by an AGC and AFNs through
 per-node virtual MACs, plus anycast addresses over BGP/OSPF). The MCP endpoint (`/mcp`, its own HTTPS listener on every gateway
-address, port 443; the GUI is not served there) is read-only: `logs_search`, `logs_tail`, `logs_stats`, `logs_senders`, `logs_status`, `logs_shipping`,
+address, port 443; it serves the GUI too unless `web.gateway_gui` is false) is read-only: `logs_search`, `logs_tail`, `logs_stats`, `logs_senders`, `logs_status`, `logs_shipping`,
 `list_nodes`, `get_topology`, `get_host_stats` (`internal/mcp/mcphost.go`: every node's Monitor ▸ Host reading, gathered through `/api/proxy`). Syslog is accepted only from the senders in `settings.logs.senders` (a name and an
 address, a network or a host name). It was forked from flowdir (v37); the old flow collector is gone. This file is a
 standing instruction from the project owner so it doesn't need repeating each
@@ -169,7 +169,7 @@ in that page's file. A new page is a new `webui/app/<page>.js` plus its `<script
      SIGTERM and restart a node. Failures must stay ≈ 0 s for both a controller and
      a forwarder restart. (`ip netns` and bridges work; there is no `ping`.)
    - **Touched the MCP listeners (`mcplisten.go`, `noGatewayListener`, `settings.mcp_port`)?** One listener per gateway
-     address, bound with IP_FREEBIND, serving `/mcp` only; the GUI refuses connections that arrive on a gateway address;
+     address, bound with IP_FREEBIND, serving `/mcp`, and the GUI unless `web.gateway_gui` is false; the GUI's own port refuses connections that arrive on a gateway address;
      `mcpServing` (not the GUI) decides whether anycast addresses are carried. The sandbox can bind a non-local v4 address
      (`192.0.2.x`) but has no IPv6, so the v6 bind is not verified here; say so in the changelog.
    - **Touched anycast addresses (`anycast.go`, `GroupConfig.ExtraVIPs`)?** They are

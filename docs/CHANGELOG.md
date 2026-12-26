@@ -1,5 +1,14 @@
 # Changelog
 
+## [v87] - 2026-12-26 — Dates after the refresh button
+
+### Changed
+- Logs: the dates of a dragged chart, and Now, stand to the right of the refresh button, so the menus keep their places when they appear.
+
+### Verified
+- `gofmt`, `go vet`, `go test ./internal/web ./internal/core`, `node --check`; seen in Chromium. The full race tests were run on v86; only the order of
+  the bar and one sentence of the help changed since.
+
 ## [v86] - 2026-12-26 — Drag the charts back in time
 
 ### Added

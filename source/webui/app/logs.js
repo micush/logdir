@@ -640,7 +640,7 @@ VIEWS.logs = (() => {
         },
         now: () => { live(); kept.page = 0; load(); } });
       logPast(drag);
-      const bar = h("div", { class: "toolbar qbar qlogbar" }, rangeSel, drag.at, sevSel, refreshBtn, busyEl);
+      const bar = h("div", { class: "toolbar qbar qlogbar" }, rangeSel, sevSel, refreshBtn, drag.at, busyEl);
       const parts = h("div", { class: "hosttables flowwide" }, chartBox, msgBox, hostBox, valBox);
       drag.attach(parts);
       main.append(bar, tiles, parts);

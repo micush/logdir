@@ -14,7 +14,8 @@ VIEWS.senders = (() => {
   const RANGE_WORDS = { "1h": "last hour", "1d": "last day", "7d": "last week", "30d": "last month", custom: "this range" };
   const SEV_COLORS = [["info", "Debug, info, notice", "t6"], ["warning", "Warning", "t4"], ["error", "Error or worse", "t8"]];   // green, amber, red
   let box, bad, seq = 0, lastAt = 0;
-  let range = "1h", rangeBtns, fromIn, toIn, customRow, tilesEl, chartsEl, stats = null, statsAt = 0, statsSeq = 0;
+  let range = "1h", rangeBtns, fromIn, toIn, customRow, tilesEl, chartsEl, stats = null, statsAt = 0, statsSeq = 0, drag;
+  const SPAN = { "1h": 3600, "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400 };
   const count = (v) => (Number(v) || 0).toLocaleString();
   const ago = (u) => { const s = Math.max(0, Math.floor(Date.now() / 1000 - u)); return s < 90 ? s + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago"; };
   const only = (addr) => { state.prefill.logs = addr; selectTab("logs"); };   // the Logs page, on that sender's messages
@@ -78,7 +79,7 @@ VIEWS.senders = (() => {
     clear(tilesEl).append(
       tile("t1", "Senders heard", count(st.sources || 0), "of " + count(rows.length) + " known"),
       tile("t3", "Message rate", rate(st.total / secs), "peak " + rate(peak)),
-      tile("t2", "Messages", count(st.total), RANGE_WORDS[range]),
+      tile("t2", "Messages", count(st.total), drag.moved() ? "in this range" : RANGE_WORDS[range]),
       tile(errs ? "t8" : "t6", "Errors or worse", st.total ? (errs / st.total * 100).toFixed(errs / st.total < 0.1 ? 1 : 0) + "%" : "–", count(errs) + " of " + count(st.total)),
       tile(silent.length ? "t4" : "t6", "Silent", count(silent.length), silent.length ? "none for 10 min" : "all heard in 10 min", silent.map((e) => e.rev || e.name || e.addr).join(", ")),
       tile("t5", "Busiest", top ? nameOf(top.name) : "–", top && st.total ? Math.round(top.count / st.total * 100) + "% of messages" : "", top ? nameOf(top.name) + " (" + top.name + ")" : ""));
@@ -103,14 +104,17 @@ VIEWS.senders = (() => {
         const a = new Date(fromIn.value), b = new Date(toIn.value);
         if (isNaN(a) || isNaN(b) || a >= b) throw new Error("Pick a start that is before the end.");
         qs = "from=" + Math.floor(a / 1000) + "&to=" + Math.floor(b / 1000);
-      }
+      } else if (drag.moved()) qs = "from=" + drag.moved().from + "&to=" + drag.moved().to;
       const r = await api("GET", "/api/logs/stats?" + qs + "&series=1&top=20");
       if (my !== statsSeq) return;
-      statsAt = Date.now(); stats = r.data; drawStats();
+      statsAt = Date.now();
+      if (!drag.draw()) return;   // not from under the pointer
+      stats = r.data; drawStats();
     } catch (e) { if (my === statsSeq) { stats = null; clear(tilesEl); fail(clear(chartsEl))(e); } }
   }
   function setRange(r) {
     range = r;
+    drag.reset();
     for (const [id, b] of rangeBtns) b.setAttribute("aria-pressed", id === r ? "true" : "false");
     customRow.classList.toggle("hidden", r !== "custom");
     if (r === "custom" && !fromIn.value) {
@@ -139,7 +143,7 @@ VIEWS.senders = (() => {
       .sort((a, b) => nm(a).localeCompare(nm(b), undefined, { numeric: true, sensitivity: "base" }) || String(a.addr).localeCompare(String(b.addr), undefined, { numeric: true }));
     if (!card) box.append(build());
     render();
-    if (stats) drawStats();   // the names and the silent count come from this list
+    if (stats && !drag.hold()) drawStats();   // the names and the silent count come from this list
   }
   async function load() {
     const my = ++seq;
@@ -150,7 +154,7 @@ VIEWS.senders = (() => {
       clear(bad);
       draw((r.data && r.data.senders) || []);
     } catch (e) { fail(bad)(e); }
-    if (range !== "custom" && Date.now() - statsAt >= statsEvery()) loadStats();
+    if (range !== "custom" && !drag.moved() && !drag.hold() && Date.now() - statsAt >= statsEvery()) loadStats();
   }
   return {
     mount(main) {
@@ -160,8 +164,11 @@ VIEWS.senders = (() => {
       toIn = h("input", { type: "datetime-local", "aria-label": "To" });
       customRow = h("span", { class: "qcustom hidden" }, fromIn, " to ", toIn,
         h("button", { class: "btn", type: "button", onclick: loadStats }, "Apply"), h("span", { class: "muted small" }, " only the last 30 days exist"));
-      const bar = h("div", { class: "toolbar qbar" }, h("span", { class: "segs", role: "group", "aria-label": "Time range" }, [...rangeBtns.values()]), customRow);
-      tilesEl = h("div", { class: "qtiles" }); chartsEl = h("div", { class: "hostcharts" });
+      drag = dragRange({ secs: () => SPAN[range], custom: () => (range === "custom" ? [fromIn, toIn] : null), load: loadStats, now: () => setRange(range) });
+      logPast(drag);
+      const bar = h("div", { class: "toolbar qbar" }, h("span", { class: "segs", role: "group", "aria-label": "Time range" }, [...rangeBtns.values()]), customRow, drag.at);
+      tilesEl = h("div", { class: "qtiles" }); chartsEl = h("div", { class: "hostcharts two" });
+      drag.attach(chartsEl);
       main.append(bad, bar, tilesEl, chartsEl, box);
       load();
       setRange(range);

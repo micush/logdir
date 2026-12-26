@@ -77,6 +77,9 @@ VIEWS.logs = (() => {
     return (withDate ? d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " : "") + p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds()) + "." + String(d.getMilliseconds()).padStart(3, "0");
   };
 
+  const SPAN = { "15m": 900, "1h": 3600, "6h": 6 * 3600, "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400 };   // not All: it is all there is
+  let drag;   // the charts dragged through time (core.js)
+  const canDrag = () => !!(kept.from || SPAN[kept.range]);
   let tiles, chartBox, msgBox, hostBox, valBox, qIn, rangeSel, sevSel, savedBtn, saveBtn, busyEl, busyText, savedMenu;
   // A load that takes longer than BUSY_MS shows "Searching… N s" with Stop in the toolbar, and what it is replacing is dimmed until
   // the new answer for that part comes in; a quick one shows nothing, so the page does not flicker.
@@ -118,7 +121,8 @@ VIEWS.logs = (() => {
     rangeSel.value = kept.from ? "window" : kept.range;
   }
   const params = (extra) => {
-    const p = kept.from ? new URLSearchParams({ from: String(kept.from), to: String(kept.to) }) : new URLSearchParams({ range: kept.range });
+    const past = drag.moved();
+    const p = past ? new URLSearchParams({ from: String(past.from), to: String(past.to) }) : kept.from ? new URLSearchParams({ from: String(kept.from), to: String(kept.to) }) : new URLSearchParams({ range: kept.range });
     if (kept.q) p.set("q", kept.q);
     if (kept.host) p.set("host", kept.host);
     if (kept.program) p.set("program", kept.program);
@@ -146,6 +150,7 @@ VIEWS.logs = (() => {
   }
   function set(next) {
     Object.assign(kept, next); kept.page = 0;
+    if (next.range || next.from) drag.reset();
     qIn.value = filterText(); sevSel.value = kept.severity; syncRange();
     drawSaved();
     load();
@@ -219,7 +224,7 @@ VIEWS.logs = (() => {
   }
   function openSaved(x) {
     set({ q: x.q || "", range: x.range || "1h", severity: x.severity || "", host: x.host || "", program: x.program || "", source: x.source || "", node: x.node || "",
-      field: x.field || "", measure: x.measure || "", over: !!x.over_time });
+      field: x.field || "", measure: x.measure || "", over: !!x.over_time, from: 0, to: 0 });
   }
   function saveDialog() {
     const cur = saved.find(sameAs);
@@ -276,7 +281,7 @@ VIEWS.logs = (() => {
     selectTab("cfg_senders");
   }
   const sevCls = (n) => "sev sev-" + (SEVNAMES.indexOf(n) < 0 ? 6 : SEVNAMES.indexOf(n));
-  const showTime = () => !!kept.from || kept.range !== "15m" && kept.range !== "1h" && kept.range !== "6h";
+  const showTime = () => !!kept.from || !!drag.moved() || kept.range !== "15m" && kept.range !== "1h" && kept.range !== "6h";
 
   function messageMenu(m) {
     const own = [["Only this host", () => set({ host: m.host || "" })], ["Only this program", () => set({ program: m.program || "" })],
@@ -386,7 +391,7 @@ VIEWS.logs = (() => {
   function chart() {
     const s = stats;
     const pts = (s && s.series) || [];
-    if (!pts.length || pts.every((p) => !p.count)) return h("div", { class: "empty" }, "No messages in this range.");
+    if (!pts.length || (!drag.moved() && pts.every((p) => !p.count))) return h("div", { class: "empty" }, "No messages in this range.");
     const step = s.step_s || 60, n = pts.length;
     const max = niceMax(Math.max(...pts.map((p) => p.count)));
     const W = Math.max(480, Math.round((chartBox.clientWidth || 794) - 34)), H = 200, L = axisMargin([0, 1, 2, 3, 4].map((g) => count(Math.round((max * g) / 4))), 44), R = 12, T = 12, B = 28, pw = W - L - R, ph = H - T - B;
@@ -397,9 +402,12 @@ VIEWS.logs = (() => {
       svg.append(sv("line", { class: "qgrid", x1: L, x2: W - R, y1: y(v), y2: y(v) }), sv("text", { class: "qax", x: L - 6, y: y(v) + 4, "text-anchor": "end" }, count(Math.round(v))));
     }
     const bw = pw / n, long = s.to - s.from > 20 * 3600 * 1000;
+    svg.append(sv("rect", { class: "qhit", x: L, y: T, width: pw, height: ph }));   // under the bars, which have a tooltip each
+    const times = chartWindow(svg, 0, H - B, W, B), lines = chartWindow(svg, L - 1, T - 3, pw + 2, ph + 6);   // what a drag moves
+    chartSpan(svg, canDrag() ? n * step : 0, pw);
     pts.forEach((p, i) => {
       const bh = ph - (y(p.count) - T);
-      if (p.count > 0) svg.append(sv("rect", { class: "qbar-fill t1", x: (L + bw * i + bw * 0.08).toFixed(1), y: y(p.count).toFixed(1), width: Math.max(1, bw * 0.84).toFixed(1), height: Math.max(1, bh).toFixed(1) },
+      if (p.count > 0) lines.append(sv("rect", { class: "qbar-fill t1", x: (L + bw * i + bw * 0.08).toFixed(1), y: y(p.count).toFixed(1), width: Math.max(1, bw * 0.84).toFixed(1), height: Math.max(1, bh).toFixed(1) },
         sv("title", {}, new Date(p.t * 1000).toLocaleString() + "\n" + count(p.count) + " message" + (p.count === 1 ? "" : "s"))));
     });
     // labels sit on round clock times, at most eight, so the gap between neighbours is always the same
@@ -410,7 +418,7 @@ VIEWS.logs = (() => {
     if (tickAt.length < 2) tickAt = [0, n - 1];
     for (const i of tickAt) {
       const xi = L + bw * i + bw / 2;
-      svg.append(sv("text", { class: "qax", x: xi, y: H - 8, "text-anchor": xi < L + 22 ? "start" : xi > W - R - 22 ? "end" : "middle" }, stamp(pts[i].t, long)));
+      times.append(sv("text", { class: "qax", x: xi, y: H - 8, "text-anchor": xi < L + 22 ? "start" : xi > W - R - 22 ? "end" : "middle" }, stamp(pts[i].t, long)));
     }
     return { svg, csv: () => [["Time (UTC)", "Messages"], ...pts.map((p) => [csvIso(p.t), p.count])] };
   }
@@ -495,13 +503,16 @@ VIEWS.logs = (() => {
         svg.append(sv("line", { class: "qgrid", x1: L, x2: W - R, y1: y(v), y2: y(v) }), sv("text", { class: "qax", x: L - 6, y: y(v) + 4, "text-anchor": "end" }, count(Math.round(v))));
       }
       const long = pts[n - 1].t - pts[0].t > 20 * 3600;
+      svg.append(sv("rect", { class: "qhit", x: L, y: T, width: pw, height: ph }));
+      const times = chartWindow(svg, 0, H - B, W, B), lines = chartWindow(svg, L - 1, T - 3, pw + 2, ph + 6);   // what a drag moves
+      chartSpan(svg, canDrag() ? pts[n - 1].t - pts[0].t : 0, pw);
       names.forEach((v, j) => {
         const col = cols[v] || [], cls = "t" + (j + 1);
-        svg.append(sv("path", { class: "qline " + cls, d: col.map((c, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(c).toFixed(1)).join(" ") }));
-        col.forEach((c, i) => { if (c > 0) svg.append(sv("circle", { class: "qpt " + cls, cx: x(i).toFixed(1), cy: y(c).toFixed(1), r: n > 120 ? 1.5 : 2.5 }, sv("title", {}, v + "\n" + new Date(pts[i].t * 1000).toLocaleString() + "\n" + count(c) + " message" + (c === 1 ? "" : "s")))); });
+        lines.append(sv("path", { class: "qline " + cls, d: col.map((c, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(c).toFixed(1)).join(" ") }));
+        col.forEach((c, i) => { if (c > 0) lines.append(sv("circle", { class: "qpt " + cls, cx: x(i).toFixed(1), cy: y(c).toFixed(1), r: n > 120 ? 1.5 : 2.5 }, sv("title", {}, v + "\n" + new Date(pts[i].t * 1000).toLocaleString() + "\n" + count(c) + " message" + (c === 1 ? "" : "s")))); });
       });
       const ticks = n < 2 ? [0] : [...new Set([0, 1, 2, 3, 4, 5].map((k) => Math.round((k * (n - 1)) / 5)))];
-      for (const i of ticks) svg.append(sv("text", { class: "qax", x: x(i), y: H - 8, "text-anchor": i === 0 ? "start" : i === n - 1 ? "end" : "middle" }, stamp(pts[i].t, long)));
+      for (const i of ticks) times.append(sv("text", { class: "qax", x: x(i), y: H - 8, "text-anchor": i === 0 ? "start" : i === n - 1 ? "end" : "middle" }, stamp(pts[i].t, long)));
       const legend = h("div", { class: "qlegend" }, names.map((v, j) => h("span", { class: "qchip t" + (j + 1) }, h("span", { class: "sw" }), v)));
       body = h("div", {}, legend, svg);
     }
@@ -545,6 +556,7 @@ VIEWS.logs = (() => {
         apiStream("/api/logs/stats?" + sq, ctl.signal, (st) => {
           if (my !== seq) return;
           stats = st.data;
+          if (!drag.draw()) return;   // not from under the pointer
           fresh(tiles, chartBox, hostBox);
           drawTiles(); drawChart(); drawTops(); drawMessages();   // the header's "waiting for" covers both answers
         }),
@@ -597,7 +609,7 @@ VIEWS.logs = (() => {
         if (p.range) { kept.range = p.range; kept.from = kept.to = 0; }
       }
       qIn.value = filterText();
-      rangeSel = h("select", { "aria-label": "Time range", onchange: () => { kept.from = kept.to = 0; kept.range = rangeSel.value; kept.page = 0; drawSaved(); load(); } }, [...RANGES.map(([id, text]) => h("option", { value: id }, text)), h("option", { value: "window", hidden: true })]);
+      rangeSel = h("select", { "aria-label": "Time range", onchange: () => { kept.from = kept.to = 0; kept.range = rangeSel.value; kept.page = 0; drag.reset(); drawSaved(); load(); } }, [...RANGES.map(([id, text]) => h("option", { value: id }, text)), h("option", { value: "window", hidden: true })]);
       syncRange();
       sevSel = h("select", { "aria-label": "Severity", onchange: () => { kept.severity = sevSel.value; kept.page = 0; drawSaved(); load(); } }, SEVS.map(([id, text]) => h("option", { value: id }, text)));
       sevSel.value = kept.severity;
@@ -611,7 +623,7 @@ VIEWS.logs = (() => {
       savedBtn = h("button", { type: "button", class: "qsave", "aria-label": "Saved searches", "aria-haspopup": "menu", "aria-expanded": "false",
         onclick: () => { if (savedMenu) closeSavedMenu(true); else openSavedMenu(); } }, mark);
       tiles = h("div", { class: "qtiles" }); chartBox = h("div", {}); msgBox = h("div", {}); hostBox = h("div", { class: "logtops" }); valBox = h("div", {});
-      if (window.ResizeObserver) { let tm = 0; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => { if (stats && Math.abs(chartBox.clientWidth - lastW) > 24) drawChart(); }, 150); }).observe(chartBox); }
+      if (window.ResizeObserver) { let tm = 0; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(() => { if (stats && !drag.hold() && Math.abs(chartBox.clientWidth - lastW) > 24) drawChart(); }, 150); }).observe(chartBox); }
       busyText = h("span", {});
       busyEl = h("span", { class: "qbusy", role: "status", hidden: true }, h("span", { class: "qspin", "aria-hidden": "true" }), busyText,
         h("button", { type: "button", class: "qstop", title: "Stop this search; what was shown before stays", "aria-label": "Stop search", onclick: stop }, "✕"));
@@ -619,8 +631,19 @@ VIEWS.logs = (() => {
       const again = sv("svg", { class: "qsave-ico qagain", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false" },
         sv("path", { d: "M13.5 8a5.5 5.5 0 1 1-1.6-3.9" }), sv("path", { d: "M12.2 1.6v2.9h-2.9" }));
       const refreshBtn = h("button", { type: "button", class: "qsave qrefresh", title: "Search again for the newest", "aria-label": "Refresh", onclick: () => load() }, again);
-      const bar = h("div", { class: "toolbar qbar qlogbar" }, rangeSel, sevSel, refreshBtn, busyEl);
-      main.append(bar, tiles, h("div", { class: "hosttables flowwide" }, chartBox, msgBox, hostBox, valBox));
+      const live = () => { kept.from = kept.to = 0; syncRange(); };
+      drag = dragRange({ secs: () => SPAN[kept.range] || 0, base: () => (kept.from ? { from: kept.from, to: kept.to } : null),
+        load: () => {
+          const m = drag.moved();
+          if (kept.from && m) { kept.from = m.from; kept.to = m.to; syncRange(); } else if (kept.from) live();   // the window of a link moves too
+          kept.page = 0; load();
+        },
+        now: () => { live(); kept.page = 0; load(); } });
+      logPast(drag);
+      const bar = h("div", { class: "toolbar qbar qlogbar" }, rangeSel, drag.at, sevSel, refreshBtn, busyEl);
+      const parts = h("div", { class: "hosttables flowwide" }, chartBox, msgBox, hostBox, valBox);
+      drag.attach(parts);
+      main.append(bar, tiles, parts);
       drawSaved();
       drawMessages();   // so the filter box is there even when the first report fails
       load();

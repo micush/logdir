@@ -1,5 +1,27 @@
 # Changelog
 
+## [v90] - 2026-12-28 — Product names, the short ones
+
+### Changed
+- The short names of DNSDirector, NTPDirector and NetworkDirector, and those written with a space, are gone too: every text says the one name.
+
+### Added
+- The sign-in window shakes when the name or the password is wrong, but not where the system asks for less motion.
+
+### Verified
+- `gofmt`, `go vet`, `go test ./...`, builds for linux/amd64, arm64, arm, 386 and riscv64, `node --check`, and the sign-in page in Chrome.
+
+## [v89] - 2026-12-28 — Product names
+
+### Changed
+- The products are called **DNSDirector**, **NTPDirector** and **NetworkDirector** everywhere, not by their longer names, older entries here included.
+
+### Removed
+- The line *Sign in with your system account* on the sign-in page.
+
+### Verified
+- `gofmt`, `go vet`, `go test ./...`, builds for linux/amd64, arm64, arm, 386 and riscv64, `node --check`, and the sign-in page in Chrome.
+
 ## [v88] - 2026-12-27 — No secrets in the change summaries
 
 ### Fixed
@@ -370,7 +392,7 @@ Right-click an anycast address ▸ Copy ▸ Anycast address / All anycast addres
   - For each node: CPU in use across all cores (`cpu_pct`), cores, load average, memory and swap, the busiest disk's I/O time, every filesystem and every interface. These are logdir's own 10-second samples of `/proc`.
   - For each node, the average and peak of CPU and memory over `range` (15m, 1h, 6h, 1d, 7d or 30d; default 1h).
   - The answering node reads its own figures and asks each other reachable node for its own through `/api/proxy`, as the GUI's node picker does. Each node has 8 s to answer. A node that is down is `reachable: false`; one that does not answer has `error`.
-  - `now` at the top is the answering node's reading, in the shape of the other directors' `get_host_stats`. MCP Network Director v253 reads it for `device_resources` on a `logdir` device.
+  - `now` at the top is the answering node's reading, in the shape of the other directors' `get_host_stats`. NetworkDirector v253 reads it for `device_resources` on a `logdir` device.
   - Before, an MCP caller could not see CPU at all.
 - The tool takes no `node`, like every other tool: a `node` argument is still refused.
 - README, CLAUDE.md and the MCP help topic list it.
@@ -384,7 +406,7 @@ Right-click an anycast address ▸ Copy ▸ Anycast address / All anycast addres
   - `TestMCPHostStats`: on a node with no cluster, the error before the first sample; then one entry with `now` holding `cpu_pct` (0 to 100), `cores`, `load`, `mem_*`, `swap_total`, `fs` and `ifaces` as lists; the averages and peaks; the default range; a bad range refused.
   - `TestHostSeriesAvgPeak`: points with no data (-1) are skipped, an idle 0 counts, rounding to 2 places.
   - `requireGateTools` now requires `get_host_stats`, and refuses it with a `node` argument.
-- **A real two-node cluster joined with a join code, with an MCP key, read by MCP Network Director v253's `logdir` driver (`devprobe`):**
+- **A real two-node cluster joined with a join code, with an MCP key, read by NetworkDirector v253's `logdir` driver (`devprobe`):**
   - Node 1 answered for both nodes. Each node's own reading came from its own process: CPU 3.198 % on the primary, 3.2 % on the replica.
   - With node 2 stopped, node 1 answered with node 2 as `reachable: false` and no reading.
 
@@ -658,7 +680,7 @@ Right-click an anycast address ▸ Copy ▸ Anycast address / All anycast addres
   
   A failure shows as plain red text. This is the same fix as FlowDirector v56 and FileDirector v121.
 - **The gateway's tooltip on Topology threw an error** whenever the node had a test result (which it has from the test that runs when a gateway starts), because `vmacLine` was defined nowhere. Now the tooltip ends with, for example, "Virtual MACs: test inconclusive (tested 13s ago) — …". A *NOT delivered* result is not repeated, because the status line already says it.
-- **Help text left from NTP Director:**
+- **Help text left from NTPDirector:**
   - Monitor ▸ Gateways said each node answers "NTP" on the address. It now says the node's MCP and web listener does, which is what the Service column shows.
   - The certificate help said the certificate is used for NTS (Configure ▸ NTP ▸ Security), a page logdir does not have. It now says the MCP listener on each gateway address uses it.
 - In `clusternet.go`, a variable named `ntpUp` (from the same fork) is now `serviceUp`. Nothing behaves differently.

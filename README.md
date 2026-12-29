@@ -8,6 +8,75 @@ It's one Go program with nothing outside the standard library. Run it on a few m
 
 The screenshots in this README come from a test install with made-up hosts and `example.net` names.
 
+## Features
+
+### Collecting
+
+- **Syslog over UDP, TCP and TLS**, in RFC 3164 and RFC 5424 and the formats Cisco, PAN-OS and others use instead. See [Log collector](#log-collector).
+- **SNMP traps**, v1 and v2c, stored as messages with the common traps named. See [SNMP traps](#snmp-traps).
+- **Only listed senders** are accepted: by address, network or host name.
+- **Drop rules** keep the messages you don't want out of the store.
+- **Compressed and indexed by the hour**, kept by days, by disk limit or both.
+
+### Searching
+
+- **The whole cluster at once**: every node is asked and the answers are merged by time.
+- **Filters** with words, `and`, `or`, `not`, wildcards, host, program, sender, severity and node.
+- **Fields** read from the messages: key=value, JSON, CEF, PAN-OS, structured data and Cisco formats.
+- **Values**: count, sum and chart what a field holds.
+- **Saved searches**, and links that open a search.
+- **Follow** new messages as they arrive.
+
+### Sending on
+
+- **Log shipping** to a syslog server, JSON over TCP, Splunk, Elasticsearch or Loki, all of the log or what a filter matches. A destination that was down gets what it missed.
+
+### Seeing who logs
+
+- **Monitor ▸ Senders**: message rates, severities, the busiest senders and who has gone quiet.
+- **Topology**: every sender on the gateway that hears it. See [A look around the GUI](#a-look-around-the-gui).
+
+### Alerts
+
+- **Pattern alerts**: an alert opens when a search matches enough messages in a time window.
+- **State of the nodes**: gateways, certificates, backups, CPU, memory and disk.
+- **Webhook**, acknowledge, silence, and repeats while an alert is open.
+
+### High availability
+
+- **One shared address** (IPv4, IPv6 or both) served by every node, so senders and assistants keep the same address when a node fails or restarts. See [How it works](#how-it-works).
+- **Load spread over the nodes**, with virtual MAC addresses or the nodes' own. Nodes find each other by multicast or a unicast list.
+- **Anycast addresses** announced over BGP (with BFD) or OSPF, and withdrawn by a node that cannot answer. See [Anycast addresses, BGP and OSPF](#anycast-addresses-bgp-and-ospf).
+- **Pause a node** for maintenance; the others take over first.
+
+### Running the cluster
+
+- **Managed from any node**: shared settings and certificates are copied to all of them. See [Clustering](#clustering).
+- **Automatic failover** of the primary role with three or more members.
+- **Updates one node at a time**, uploaded or fetched from GitHub. The first node has to run well before the rest follow, and a failed update is rolled back.
+- **Configuration history**: every change is saved, and can be compared, restored and downloaded.
+- **Scheduler** for backups, pauses, restarts, updates and commands of your own.
+- **Backups of the nodes** over SFTP, to your servers or to each other.
+- **DNS registration** of the nodes and gateways by signed dynamic updates. See [DNS registration](#dns-registration).
+
+### Managing it
+
+- **Web GUI** on every node and on the shared addresses, where one sign-in holds on all nodes, in light, dark or automatic colours, with help for every page and field.
+- **Command line** for the same jobs.
+- **Sign-in** with system accounts, LDAP or Active Directory, Google, Microsoft or any OpenID Connect provider, with read-only accounts and a lockout after failed attempts.
+- **Certificates**: install your own, create a request, or start with the self-signed one.
+- **Node charts, packet capture and log**: on one node or the whole cluster. Captures open in Wireshark.
+- **Network tools** in the right-click menus: ping, traceroute, lookup, scan and whois.
+- **Monitoring by others**: Prometheus metrics, SNMP, syslog forwarding and LLDP.
+- **Troubleshooting bundle** in one download.
+
+### AI assistants (MCP)
+
+- **Search, count and follow the logs** over [MCP](https://modelcontextprotocol.io). Read-only. See [MCP tools](#mcp-tools).
+- **Access by address or key**, with an expiry date if you like.
+- **Privacy levels** hide addresses, AS numbers, serial numbers and words of your own from an assistant. See [Privacy levels](#privacy-levels).
+- **Usage**: who asked what, how often and how much. See [MCP usage](#mcp-usage).
+
 ## What it does
 
 Several nodes share a virtual IP (the gateway's **VIP**). They pick a controller among themselves and spread clients across all the nodes, so a node can fail or restart and your devices keep logging to the same address. If you'd rather have every site log to its nearest node, a gateway can also announce extra addresses to your routers over BGP or OSPF, through FRR. A node pulls those addresses back when it can't answer.
@@ -22,6 +91,7 @@ The MCP endpoint is read-only. Callers get in by address list or bearer key, the
 
 ## Contents
 
+- [Features](#features)
 - [Status](#status)
 - [How it works](#how-it-works)
 - [Install, upgrade, uninstall](#install-upgrade-uninstall)

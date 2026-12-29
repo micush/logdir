@@ -8,6 +8,28 @@ It's one Go program with nothing outside the standard library. Run it on a few m
 
 The screenshots in this README come from a test install with made-up hosts and `example.net` names.
 
+## Contents
+
+- [Features](#features)
+- [What it does](#what-it-does)
+- [Status](#status)
+- [A look around the GUI](#a-look-around-the-gui)
+- [How it works](#how-it-works)
+- [Install, upgrade, uninstall](#install-upgrade-uninstall)
+- [Connecting an assistant](#connecting-an-assistant)
+- [MCP tools](#mcp-tools)
+- [Security](#security)
+- [MCP usage](#mcp-usage)
+- [Privacy levels](#privacy-levels)
+- [Clustering](#clustering)
+- [Anycast addresses, BGP and OSPF](#anycast-addresses-bgp-and-ospf)
+- [Neighbor discovery (LLDP)](#neighbor-discovery-lldp)
+- [Log collector](#log-collector)
+- [DNS registration](#dns-registration)
+- [Configuration file](#configuration-file)
+- [Build from source](#build-from-source)
+- [License](#license)
+
 ## Features
 
 ### Collecting
@@ -88,26 +110,6 @@ Syslog has no login, so logdir only accepts it from senders you list: a name and
 You can also set up pattern alerts. When a search matches enough messages inside a time window, an alert opens, with the same webhook and silences the other alerts use.
 
 The MCP endpoint is read-only. Callers get in by address list or bearer key, they can only search logs and look at the state of the cluster, public addresses are hidden from the assistant by default (see [Privacy levels](#privacy-levels)), and every call is logged. The whole cluster is managed from any node, from the web GUI or the command line: settings, config history, certificates and software updates stay in step.
-
-## Contents
-
-- [Features](#features)
-- [Status](#status)
-- [How it works](#how-it-works)
-- [Install, upgrade, uninstall](#install-upgrade-uninstall)
-- [Connecting an assistant](#connecting-an-assistant)
-- [MCP tools](#mcp-tools)
-- [Security](#security)
-- [MCP usage](#mcp-usage)
-- [Privacy levels](#privacy-levels)
-- [Clustering](#clustering)
-- [Anycast addresses, BGP and OSPF](#anycast-addresses-bgp-and-ospf)
-- [Neighbor discovery (LLDP)](#neighbor-discovery-lldp)
-- [Log collector](#log-collector)
-- [DNS registration](#dns-registration)
-- [Configuration file](#configuration-file)
-- [Build from source](#build-from-source)
-- [License](#license)
 
 ## Status
 
